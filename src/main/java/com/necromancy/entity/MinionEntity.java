@@ -5,6 +5,9 @@ import com.necromancy.PartSlot;
 import java.util.Set;
 import javax.annotation.Nullable;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraftforge.items.ItemHandlerHelper;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -92,15 +95,24 @@ public class MinionEntity extends TamableAnimal {
     }
 
     public void applyPartStats() {
-        getAttribute(Attributes.MAX_HEALTH).setBaseValue(MobStats.health(getPart(PartSlot.TORSO)));
-        double arms = 0;
-        for (PartSlot slot : new PartSlot[]{PartSlot.RIGHT_ARM, PartSlot.LEFT_ARM}) {
-            if (!getPart(slot).isEmpty()) arms += MobStats.armDamage(getPart(slot));
-        }
-        // sem bracos ele ataca com o corpo
-        double body = MobStats.armDamage(getPart(PartSlot.TORSO)) * 1.5;
-        getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(Math.max(arms, body));
-        getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(MobStats.legSpeed(getPart(PartSlot.LEGS)));
+        String torso = getPart(PartSlot.TORSO);
+        getAttribute(Attributes.MAX_HEALTH).setBaseValue(MobStats.health(torso));
+        getAttribute(Attributes.ARMOR).setBaseValue(MobStats.armor(torso));
+        getAttribute(Attributes.ARMOR_TOUGHNESS).setBaseValue(MobStats.toughness(torso));
+        getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(MobStats.knockbackResistance(torso));
+
+        // vale o braco mais forte; sem bracos, o dano do mob do torso
+        String right = getPart(PartSlot.RIGHT_ARM);
+        String left = getPart(PartSlot.LEFT_ARM);
+        String first = !right.isEmpty() ? right : !left.isEmpty() ? left : torso;
+        String second = !left.isEmpty() ? left : first;
+        getAttribute(Attributes.ATTACK_DAMAGE)
+                .setBaseValue(Math.max(MobStats.damage(first), MobStats.damage(second)));
+        getAttribute(Attributes.ATTACK_KNOCKBACK)
+                .setBaseValue(Math.max(MobStats.attackKnockback(first), MobStats.attackKnockback(second)));
+
+        getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(MobStats.speed(getPart(PartSlot.LEGS)));
+        getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(Math.max(16, MobStats.followRange(getPart(PartSlot.HEAD))));
     }
 
     /** Conta apenas lacaios em areas carregadas. */
@@ -155,6 +167,13 @@ public class MinionEntity extends TamableAnimal {
                 heal(4.0F);
                 if (!player.getAbilities().instabuild) stack.shrink(1);
             }
+        } else if (!stack.isEmpty() && !stack.is(Items.ROTTEN_FLESH)) {
+            if (!level().isClientSide) equip(player, stack);
+        } else if (stack.isEmpty() && player.isShiftKeyDown() && !getMainHandItem().isEmpty()) {
+            if (!level().isClientSide) {
+                ItemHandlerHelper.giveItemToPlayer(player, getMainHandItem().copy());
+                setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+            }
         } else if (!level().isClientSide) {
             setOrderedToSit(!isOrderedToSit());
             jumping = false;
@@ -162,6 +181,21 @@ public class MinionEntity extends TamableAnimal {
             setTarget(null);
         }
         return InteractionResult.sidedSuccess(level().isClientSide);
+    }
+
+    /** O jogo soma sozinho os atributos da arma ao dano do lacaio. */
+    private void equip(Player player, ItemStack stack) {
+        if (getPart(PartSlot.RIGHT_ARM).isEmpty()) {
+            player.displayClientMessage(Component.translatable("message.necromancy.no_arm"), true);
+            return;
+        }
+        ItemStack previous = getMainHandItem().copy();
+        ItemStack held = stack.copy();
+        held.setCount(1);
+        setItemSlot(EquipmentSlot.MAINHAND, held);
+        setGuaranteedDrop(EquipmentSlot.MAINHAND);
+        if (!player.getAbilities().instabuild) stack.shrink(1);
+        if (!previous.isEmpty()) ItemHandlerHelper.giveItemToPlayer(player, previous);
     }
 
     // ---------------- habilidades ----------------
@@ -283,6 +317,8 @@ public class MinionEntity extends TamableAnimal {
             String key = "Part" + slot.ordinal();
             if (tag.contains(key)) setPart(slot, tag.getString(key));
         }
+        applyPartStats();
+        if (getHealth() > getMaxHealth()) setHealth(getMaxHealth());
     }
 
     @Override

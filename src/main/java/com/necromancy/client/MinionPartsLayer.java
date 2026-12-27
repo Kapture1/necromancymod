@@ -1,6 +1,10 @@
 package com.necromancy.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.world.item.ItemDisplayContext;
 import com.necromancy.PartSlot;
 import com.necromancy.entity.MinionEntity;
 import java.util.Set;
@@ -82,8 +86,26 @@ public class MinionPartsLayer extends RenderLayer<MinionEntity, MinionRenderer.E
             boolean right = slot == PartSlot.RIGHT_ARM;
             Vector3f socket = new Vector3f(right ? torsoRig.rightShoulder() : torsoRig.leftShoulder());
             Vector3f own = right ? armRig.rightShoulder() : armRig.leftShoulder();
-            draw(arm, socket.add(shift).sub(own), pose, buffers, light, overlay);
+            Vector3f move = socket.add(shift).sub(own);
+            draw(arm, move, pose, buffers, light, overlay);
+            if (right && !entity.getMainHandItem().isEmpty()) {
+                drawHeld(entity, arm, move, pose, buffers, light);
+            }
         }
+        pose.popPose();
+    }
+
+    private static void drawHeld(MinionEntity entity, PartLibrary.Piece arm, Vector3f move, PoseStack pose,
+                                 MultiBufferSource buffers, int light) {
+        pose.pushPose();
+        pose.translate(move.x / 16F, move.y / 16F, move.z / 16F);
+        float[] hand = arm.toHand(pose);
+        pose.mulPose(Axis.XP.rotationDegrees(-90));
+        pose.mulPose(Axis.YP.rotationDegrees(180));
+        pose.translate(-hand[0] / 16F, 0.125F, -hand[1] / 16F);
+        Minecraft.getInstance().getItemRenderer().renderStatic(entity, entity.getMainHandItem(),
+                ItemDisplayContext.THIRD_PERSON_RIGHT_HAND, false, pose, buffers, entity.level(), light,
+                OverlayTexture.NO_OVERLAY, entity.getId());
         pose.popPose();
     }
 

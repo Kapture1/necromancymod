@@ -122,6 +122,29 @@ public final class PartLibrary {
             show();
         }
 
+        /** Leva o PoseStack ate o braco e devolve onde fica a mao: {centro x, comprimento} em pixels. */
+        public float[] toHand(PoseStack pose) {
+            Chain chain = chains.get(0);
+            chain.apply(pose);
+            ModelPart arm = chain.last();
+            arm.translateAndRotate(pose);
+
+            float x = arm.x, y = arm.y, z = arm.z, xRot = arm.xRot, yRot = arm.yRot, zRot = arm.zRot;
+            arm.setPos(0, 0, 0);
+            arm.xRot = arm.yRot = arm.zRot = 0;
+            float[] box = {Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE};
+            arm.visit(new PoseStack(), (matrix, path, index, cube) -> {
+                box[0] = Math.min(box[0], cube.minX);
+                box[1] = Math.max(box[1], cube.maxX);
+                box[2] = Math.max(box[2], cube.maxY);
+            });
+            arm.setPos(x, y, z);
+            arm.xRot = xRot;
+            arm.yRot = yRot;
+            arm.zRot = zRot;
+            return new float[]{(box[0] + box[1]) / 2, box[2]};
+        }
+
         /** Alguns modelos escondem partes conforme o estado; aqui decidimos nos. */
         private void show() {
             for (Chain chain : chains) chain.parts().forEach(part -> part.visible = true);

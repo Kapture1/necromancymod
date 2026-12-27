@@ -1,6 +1,6 @@
 # Necromancy (Minecraft 1.20.1, Forge 47.4.0)
 
-Versao 0.2.0. Os icones das partes mostram a propria parte do mob em 3D.
+Versao 0.3.0. Os icones das partes mostram a propria parte do mob em 3D.
 
 ## Gerar o .jar
 
@@ -24,7 +24,9 @@ Se der erro, copie a mensagem (a primeira linha com `error:`) e mande de volta.
 - No altar: cabeca, torso, pernas e sangue (bracos opcionais), nome opcional, depois **Reanimar**.
 - A etiqueta (name tag) tambem renomeia o lacaio.
 - As pernas sao um item so, com todas as patas do mob.
-- Lacaio: clique direito senta/levanta; carne podre cura.
+- Lacaio: clique com a mao vazia senta/levanta; carne podre cura.
+- Arma: clique com o item para entregar (precisa de braco direito); Shift + mao vazia pega de volta.
+- Atributos: sao os do mob de origem. Vale o braco mais forte. A velocidade vai de 0,1 a 0,35.
 
 ## Habilidades
 
