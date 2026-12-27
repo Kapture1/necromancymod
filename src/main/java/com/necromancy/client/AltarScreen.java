@@ -70,5 +70,7 @@ public class AltarScreen extends AbstractContainerScreen<AltarMenu> {
         // moldura vermelha no slot de sangue
         int[] blood = AltarMenu.ALTAR_SLOTS[5];
         graphics.renderOutline(leftPos + blood[0] - 2, topPos + blood[1] - 2, 20, 20, 0xFFA30000);
+        int[] soul = AltarMenu.ALTAR_SLOTS[6];
+        graphics.renderOutline(leftPos + soul[0] - 2, topPos + soul[1] - 2, 20, 20, 0xFF3AB7C9);
     }
 }

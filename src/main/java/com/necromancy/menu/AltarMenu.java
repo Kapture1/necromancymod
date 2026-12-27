@@ -15,9 +15,9 @@ import net.minecraftforge.items.ItemStackHandler;
 import net.minecraftforge.items.SlotItemHandler;
 
 public class AltarMenu extends AbstractContainerMenu {
-    /** Posicoes na tela: cabeca, torso, braco dir., braco esq., pernas, sangue. */
+    /** Posicoes na tela: cabeca, torso, braco dir., braco esq., pernas, sangue, almas. */
     public static final int[][] ALTAR_SLOTS = {
-            {44, 18}, {44, 40}, {22, 40}, {66, 40}, {44, 62}, {90, 40}
+            {44, 18}, {44, 40}, {22, 40}, {66, 40}, {44, 62}, {90, 40}, {90, 62}
     };
 
     private final ContainerLevelAccess access;

@@ -5,6 +5,10 @@ import com.necromancy.block.AltarBlockEntity;
 import com.necromancy.entity.MinionEntity;
 import com.necromancy.item.BodyPartItem;
 import com.necromancy.menu.AltarMenu;
+import com.necromancy.menu.MinionMenu;
+import com.necromancy.item.HintItem;
+import com.necromancy.item.ScytheItem;
+import com.necromancy.item.StaffItem;
 import java.util.EnumMap;
 import java.util.Map;
 import net.minecraft.core.registries.Registries;
@@ -50,6 +54,11 @@ public final class ModRegistry {
     public static final RegistryObject<Item> BLOOD_FLASK =
             ITEMS.register("blood_flask", () -> new Item(new Item.Properties().stacksTo(16)));
 
+    public static final RegistryObject<Item> STAFF = ITEMS.register("necro_staff", StaffItem::new);
+    public static final RegistryObject<Item> SCYTHE = ITEMS.register("soul_scythe", ScytheItem::new);
+    public static final RegistryObject<Item> SOUL =
+            ITEMS.register("soul", () -> new HintItem("tooltip.necromancy.soul", new Item.Properties()));
+
     public static final RegistryObject<Block> ALTAR = BLOCKS.register("altar", () -> new AltarBlock(
             BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_BLACK).strength(2.5F, 6.0F)
                     .sound(SoundType.STONE).requiresCorrectToolForDrops()));
@@ -63,6 +72,9 @@ public final class ModRegistry {
     public static final RegistryObject<MenuType<AltarMenu>> ALTAR_MENU = MENUS.register("altar",
             () -> IForgeMenuType.create((id, inventory, data) -> new AltarMenu(id, inventory, data.readBlockPos())));
 
+    public static final RegistryObject<MenuType<MinionMenu>> MINION_MENU = MENUS.register("minion",
+            () -> IForgeMenuType.create((id, inventory, data) -> new MinionMenu(id, inventory, data.readVarInt())));
+
     public static final RegistryObject<EntityType<MinionEntity>> MINION = ENTITIES.register("minion",
             () -> EntityType.Builder.of(MinionEntity::new, MobCategory.CREATURE)
                     .sized(0.6F, 1.95F).clientTrackingRange(10).build("minion"));
@@ -73,6 +85,9 @@ public final class ModRegistry {
             .displayItems((params, output) -> {
                 output.accept(ALTAR_ITEM.get());
                 output.accept(BLOOD_FLASK.get());
+                output.accept(STAFF.get());
+                output.accept(SCYTHE.get());
+                output.accept(SOUL.get());
                 Anatomy.all().forEach((mob, kinds) -> {
                     for (PartKind kind : kinds) output.accept(PARTS.get(kind).get().of(MobStats.type(mob)));
                 });

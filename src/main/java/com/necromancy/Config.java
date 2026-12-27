@@ -7,6 +7,7 @@ public final class Config {
     public static final ForgeConfigSpec.DoubleValue DROP_CHANCE;
     public static final ForgeConfigSpec.DoubleValue LOOTING_BONUS;
     public static final ForgeConfigSpec.IntValue MAX_MINIONS;
+    public static final ForgeConfigSpec.DoubleValue SOUL_CHANCE;
 
     static {
         ForgeConfigSpec.Builder b = new ForgeConfigSpec.Builder();
@@ -16,6 +17,8 @@ public final class Config {
                 .defineInRange("lootingBonus", 0.01, 0.0, 1.0);
         MAX_MINIONS = b.comment("Maximo de lacaios carregados por jogador")
                 .defineInRange("maxMinions", 3, 1, 100);
+        SOUL_CHANCE = b.comment("Chance de a foice tirar uma alma ao matar")
+                .defineInRange("soulChance", 0.25, 0.0, 1.0);
         SPEC = b.build();
     }
 

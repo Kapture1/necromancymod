@@ -1,20 +1,28 @@
 package com.necromancy.entity;
 
+import com.necromancy.Abilities;
+import com.necromancy.MinionMode;
 import com.necromancy.MobStats;
+import com.necromancy.ModRegistry;
 import com.necromancy.PartSlot;
-import java.util.Set;
+import com.necromancy.menu.MinionMenu;
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.List;
 import javax.annotation.Nullable;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.entity.EquipmentSlot;
-import net.minecraftforge.items.ItemHandlerHelper;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -22,6 +30,7 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.AgeableMob;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.TamableAnimal;
@@ -29,35 +38,43 @@ import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.goal.FollowOwnerGoal;
+import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
 import net.minecraft.world.entity.ai.goal.MeleeAttackGoal;
 import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
 import net.minecraft.world.entity.ai.goal.SitWhenOrderedToGoal;
 import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
 import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
+import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.ai.goal.target.OwnerHurtByTargetGoal;
 import net.minecraft.world.entity.ai.goal.target.OwnerHurtTargetGoal;
+import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Arrow;
 import net.minecraft.world.entity.projectile.SmallFireball;
 import net.minecraft.world.entity.projectile.Snowball;
+import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.items.ItemHandlerHelper;
+import net.minecraftforge.network.NetworkHooks;
 
 public class MinionEntity extends TamableAnimal {
     private static final EntityDataAccessor<String>[] PARTS = createPartData();
-
-    private static final Set<String> ARCHERS = Set.of("minecraft:skeleton", "minecraft:stray", "minecraft:pillager",
-            "minecraft:illusioner");
-    private static final Set<String> CLIMBERS = Set.of("minecraft:spider", "minecraft:cave_spider");
-    private static final Set<String> GLIDERS = Set.of("minecraft:chicken", "minecraft:parrot");
-    private static final Set<String> SWIMMERS = Set.of("minecraft:drowned", "minecraft:turtle", "minecraft:squid",
-            "minecraft:glow_squid", "minecraft:axolotl", "minecraft:frog", "minecraft:dolphin",
-            "minecraft:guardian", "minecraft:elder_guardian");
+    private static final EntityDataAccessor<Integer> MODE =
+            SynchedEntityData.defineId(MinionEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Boolean> SADDLED =
+            SynchedEntityData.defineId(MinionEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final int GUARD_RADIUS = 8;
 
     private int abilityCooldown;
+    private int leapCooldown;
+    private int souls;
     private boolean fireproof;
+    private BlockPos guardPos = BlockPos.ZERO;
+    private ItemStack saddle = ItemStack.EMPTY;
 
     @SuppressWarnings("unchecked")
     private static EntityDataAccessor<String>[] createPartData() {
@@ -70,6 +87,7 @@ public class MinionEntity extends TamableAnimal {
 
     public MinionEntity(EntityType<? extends MinionEntity> type, Level level) {
         super(type, level);
+        setMaxUpStep(1.0F);
     }
 
     public static AttributeSupplier.Builder createAttributes() {
@@ -84,6 +102,8 @@ public class MinionEntity extends TamableAnimal {
     protected void defineSynchedData() {
         super.defineSynchedData();
         for (EntityDataAccessor<String> part : PARTS) entityData.define(part, "minecraft:zombie");
+        entityData.define(MODE, 0);
+        entityData.define(SADDLED, false);
     }
 
     public String getPart(PartSlot slot) {
@@ -94,37 +114,83 @@ public class MinionEntity extends TamableAnimal {
         entityData.set(PARTS[slot.ordinal()], mobId);
     }
 
+    public int getSouls() {
+        return souls;
+    }
+
+    public void setSouls(int souls) {
+        this.souls = Math.max(0, souls);
+    }
+
+    /** Atributos das partes, mais o bonus das almas. */
     public void applyPartStats() {
         String torso = getPart(PartSlot.TORSO);
-        getAttribute(Attributes.MAX_HEALTH).setBaseValue(MobStats.health(torso));
-        getAttribute(Attributes.ARMOR).setBaseValue(MobStats.armor(torso));
-        getAttribute(Attributes.ARMOR_TOUGHNESS).setBaseValue(MobStats.toughness(torso));
-        getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(MobStats.knockbackResistance(torso));
+        set(Attributes.MAX_HEALTH, MobStats.health(torso) + souls);
+        set(Attributes.ARMOR, MobStats.armor(torso) + souls);
+        set(Attributes.ARMOR_TOUGHNESS, MobStats.toughness(torso) + souls);
+        set(Attributes.KNOCKBACK_RESISTANCE, MobStats.knockbackResistance(torso) + souls * 0.01);
 
         // vale o braco mais forte; sem bracos, o dano do mob do torso
         String right = getPart(PartSlot.RIGHT_ARM);
         String left = getPart(PartSlot.LEFT_ARM);
         String first = !right.isEmpty() ? right : !left.isEmpty() ? left : torso;
         String second = !left.isEmpty() ? left : first;
-        getAttribute(Attributes.ATTACK_DAMAGE)
-                .setBaseValue(Math.max(MobStats.damage(first), MobStats.damage(second)));
-        getAttribute(Attributes.ATTACK_KNOCKBACK)
-                .setBaseValue(Math.max(MobStats.attackKnockback(first), MobStats.attackKnockback(second)));
+        set(Attributes.ATTACK_DAMAGE, Math.max(MobStats.damage(first), MobStats.damage(second)) + souls);
+        set(Attributes.ATTACK_KNOCKBACK,
+                Math.max(MobStats.attackKnockback(first), MobStats.attackKnockback(second)) + souls * 0.1);
 
-        getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(MobStats.speed(getPart(PartSlot.LEGS)));
-        getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(Math.max(16, MobStats.followRange(getPart(PartSlot.HEAD))));
+        set(Attributes.MOVEMENT_SPEED, MobStats.speed(getPart(PartSlot.LEGS)) * (1 + souls * 0.01));
+        set(Attributes.FOLLOW_RANGE, Math.max(16, MobStats.followRange(getPart(PartSlot.HEAD))) + souls);
+    }
+
+    private void set(net.minecraft.world.entity.ai.attributes.Attribute attribute, double value) {
+        getAttribute(attribute).setBaseValue(value);
+    }
+
+    // ---------------- donos e modos ----------------
+
+    public static List<MinionEntity> ownedIn(ServerLevel level, Player player) {
+        List<MinionEntity> result = new ArrayList<>();
+        for (Entity entity : level.getAllEntities()) {
+            if (entity instanceof MinionEntity minion && minion.isAlive()
+                    && player.getUUID().equals(minion.getOwnerUUID())) result.add(minion);
+        }
+        return result;
     }
 
     /** Conta apenas lacaios em areas carregadas. */
     public static int countOwnedBy(ServerPlayer player) {
         int count = 0;
-        for (ServerLevel level : player.server.getAllLevels()) {
-            for (Entity entity : level.getAllEntities()) {
-                if (entity instanceof MinionEntity minion && minion.isAlive()
-                        && player.getUUID().equals(minion.getOwnerUUID())) count++;
-            }
-        }
+        for (ServerLevel level : player.server.getAllLevels()) count += ownedIn(level, player).size();
         return count;
+    }
+
+    public MinionMode getMode() {
+        return MinionMode.byId(entityData.get(MODE));
+    }
+
+    public void setMode(MinionMode mode) {
+        entityData.set(MODE, mode.ordinal());
+        setOrderedToSit(mode == MinionMode.STAY);
+        if (mode != MinionMode.STAY) setInSittingPose(false);
+        if (mode == MinionMode.GUARD) {
+            guardPos = blockPosition();
+            restrictTo(guardPos, GUARD_RADIUS);
+        } else {
+            restrictTo(BlockPos.ZERO, -1);
+        }
+        jumping = false;
+        getNavigation().stop();
+        setTarget(null);
+    }
+
+    /** Traz o lacaio para perto do dono e volta a seguir. */
+    public void recall(Player owner) {
+        stopRiding();
+        setMode(MinionMode.FOLLOW);
+        double x = owner.getX() + random.nextDouble() * 3 - 1.5;
+        double z = owner.getZ() + random.nextDouble() * 3 - 1.5;
+        if (!randomTeleport(x, owner.getY(), z, true)) teleportTo(owner.getX(), owner.getY(), owner.getZ());
     }
 
     @Override
@@ -132,14 +198,50 @@ public class MinionEntity extends TamableAnimal {
         goalSelector.addGoal(1, new FloatGoal(this));
         goalSelector.addGoal(2, new SitWhenOrderedToGoal(this));
         goalSelector.addGoal(3, new MeleeAttackGoal(this, 1.2, true));
-        goalSelector.addGoal(4, new FollowOwnerGoal(this, 1.2, 8.0F, 2.0F, false));
-        goalSelector.addGoal(5, new WaterAvoidingRandomStrollGoal(this, 0.8));
-        goalSelector.addGoal(6, new LookAtPlayerGoal(this, Player.class, 8.0F));
-        goalSelector.addGoal(7, new RandomLookAroundGoal(this));
+        goalSelector.addGoal(4, new FollowOwnerGoal(this, 1.2, 8.0F, 2.0F, false) {
+            @Override
+            public boolean canUse() {
+                return getMode() == MinionMode.FOLLOW && super.canUse();
+            }
+
+            @Override
+            public boolean canContinueToUse() {
+                return getMode() == MinionMode.FOLLOW && super.canContinueToUse();
+            }
+        });
+        goalSelector.addGoal(5, new ReturnToPostGoal());
+        goalSelector.addGoal(6, new WaterAvoidingRandomStrollGoal(this, 0.8));
+        goalSelector.addGoal(7, new LookAtPlayerGoal(this, Player.class, 8.0F));
+        goalSelector.addGoal(8, new RandomLookAroundGoal(this));
 
         targetSelector.addGoal(1, new OwnerHurtByTargetGoal(this));
         targetSelector.addGoal(2, new OwnerHurtTargetGoal(this));
         targetSelector.addGoal(3, new HurtByTargetGoal(this));
+        targetSelector.addGoal(4, new NearestAttackableTargetGoal<>(this, Mob.class, 10, true, false,
+                target -> getMode() == MinionMode.GUARD && target instanceof Enemy
+                        && target.blockPosition().closerThan(guardPos, GUARD_RADIUS + 4)));
+    }
+
+    private class ReturnToPostGoal extends Goal {
+        ReturnToPostGoal() {
+            setFlags(EnumSet.of(Flag.MOVE));
+        }
+
+        @Override
+        public boolean canUse() {
+            return getMode() == MinionMode.GUARD && getTarget() == null
+                    && !blockPosition().closerThan(guardPos, GUARD_RADIUS);
+        }
+
+        @Override
+        public boolean canContinueToUse() {
+            return canUse() && !getNavigation().isDone();
+        }
+
+        @Override
+        public void start() {
+            getNavigation().moveTo(guardPos.getX() + 0.5, guardPos.getY(), guardPos.getZ() + 0.5, 1.0);
+        }
     }
 
     private boolean isSibling(LivingEntity other) {
@@ -157,45 +259,118 @@ public class MinionEntity extends TamableAnimal {
         return !(target instanceof Player other && owner instanceof Player self && !self.canHarmPlayer(other));
     }
 
+    // ---------------- interacao ----------------
+
     @Override
     public InteractionResult mobInteract(Player player, InteractionHand hand) {
         if (!isOwnedBy(player) || hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
         ItemStack stack = player.getItemInHand(hand);
-        if (stack.is(Items.NAME_TAG)) return InteractionResult.PASS; // deixa a etiqueta renomear
+        // etiqueta e cajado tratam o clique por conta propria
+        if (stack.is(Items.NAME_TAG) || stack.is(ModRegistry.STAFF.get())) return InteractionResult.PASS;
+        if (level().isClientSide) return InteractionResult.SUCCESS;
+
         if (stack.is(Items.ROTTEN_FLESH) && getHealth() < getMaxHealth()) {
-            if (!level().isClientSide) {
-                heal(4.0F);
-                if (!player.getAbilities().instabuild) stack.shrink(1);
-            }
+            heal(4.0F);
+            if (!player.getAbilities().instabuild) stack.shrink(1);
+            ((ServerLevel) level()).sendParticles(ParticleTypes.HEART, getX(), getY() + 1.8, getZ(), 5, 0.4, 0.3, 0.4, 0);
+        } else if (stack.isEmpty() && player.isShiftKeyDown()) {
+            openScreen((ServerPlayer) player);
+        } else if (stack.isEmpty() && isRideable()) {
+            setMode(MinionMode.FOLLOW);
+            player.startRiding(this);
         } else if (!stack.isEmpty() && !stack.is(Items.ROTTEN_FLESH)) {
-            if (!level().isClientSide) equip(player, stack);
-        } else if (stack.isEmpty() && player.isShiftKeyDown() && !getMainHandItem().isEmpty()) {
-            if (!level().isClientSide) {
-                ItemHandlerHelper.giveItemToPlayer(player, getMainHandItem().copy());
-                setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
-            }
-        } else if (!level().isClientSide) {
-            setOrderedToSit(!isOrderedToSit());
-            jumping = false;
-            getNavigation().stop();
-            setTarget(null);
+            give(player, stack);
+        } else {
+            setMode(getMode() == MinionMode.STAY ? MinionMode.FOLLOW : MinionMode.STAY);
+            player.displayClientMessage(Component.translatable(getMode().key()), true);
         }
-        return InteractionResult.sidedSuccess(level().isClientSide);
+        return InteractionResult.CONSUME;
     }
 
-    /** O jogo soma sozinho os atributos da arma ao dano do lacaio. */
-    private void equip(Player player, ItemStack stack) {
-        if (getPart(PartSlot.RIGHT_ARM).isEmpty()) {
-            player.displayClientMessage(Component.translatable("message.necromancy.no_arm"), true);
-            return;
+    public void openScreen(ServerPlayer player) {
+        NetworkHooks.openScreen(player,
+                new SimpleMenuProvider((id, inventory, p) -> new MinionMenu(id, inventory, getId()), getDisplayName()),
+                buffer -> buffer.writeVarInt(getId()));
+    }
+
+    /** Entrega sela, armadura ou item para a mao. O que estava no lugar volta para o jogador. */
+    private void give(Player player, ItemStack stack) {
+        ItemStack one = stack.copy();
+        one.setCount(1);
+        ItemStack previous;
+        if (stack.is(Items.SADDLE) && canWearSaddle()) {
+            previous = getSaddle().copy();
+            setSaddle(one);
+        } else {
+            EquipmentSlot slot = stack.getItem() instanceof ArmorItem armor ? armor.getEquipmentSlot() : EquipmentSlot.MAINHAND;
+            if (slot == EquipmentSlot.MAINHAND && !hasRightArm()) {
+                player.displayClientMessage(Component.translatable("message.necromancy.no_arm"), true);
+                return;
+            }
+            previous = getItemBySlot(slot).copy();
+            equip(slot, one);
         }
-        ItemStack previous = getMainHandItem().copy();
-        ItemStack held = stack.copy();
-        held.setCount(1);
-        setItemSlot(EquipmentSlot.MAINHAND, held);
-        setGuaranteedDrop(EquipmentSlot.MAINHAND);
         if (!player.getAbilities().instabuild) stack.shrink(1);
         if (!previous.isEmpty()) ItemHandlerHelper.giveItemToPlayer(player, previous);
+    }
+
+    /** Tudo que o jogador entrega cai de volta quando o lacaio morre. */
+    public void equip(EquipmentSlot slot, ItemStack stack) {
+        setItemSlot(slot, stack);
+        setGuaranteedDrop(slot);
+    }
+
+    public boolean hasRightArm() {
+        return !getPart(PartSlot.RIGHT_ARM).isEmpty();
+    }
+
+    public boolean canWearSaddle() {
+        return Abilities.mount(getPart(PartSlot.LEGS));
+    }
+
+    public ItemStack getSaddle() {
+        return saddle;
+    }
+
+    public void setSaddle(ItemStack stack) {
+        saddle = stack;
+        entityData.set(SADDLED, !stack.isEmpty());
+    }
+
+    public boolean isRideable() {
+        return entityData.get(SADDLED) && canWearSaddle() && !isVehicle();
+    }
+
+    @Override
+    protected void dropCustomDeathLoot(DamageSource source, int looting, boolean recentlyHit) {
+        super.dropCustomDeathLoot(source, looting, recentlyHit);
+        if (!saddle.isEmpty()) spawnAtLocation(saddle);
+    }
+
+    // ---------------- montaria ----------------
+
+    @Nullable
+    @Override
+    public LivingEntity getControllingPassenger() {
+        return getFirstPassenger() instanceof Player player && isOwnedBy(player) && entityData.get(SADDLED) ? player : null;
+    }
+
+    @Override
+    protected void tickRidden(Player player, Vec3 input) {
+        super.tickRidden(player, input);
+        setRot(player.getYRot(), player.getXRot() * 0.5F);
+        yRotO = yBodyRot = yHeadRot = getYRot();
+    }
+
+    @Override
+    protected Vec3 getRiddenInput(Player player, Vec3 input) {
+        float forward = player.zza > 0 ? player.zza : player.zza * 0.25F;
+        return new Vec3(player.xxa * 0.5F, 0, forward);
+    }
+
+    @Override
+    protected float getRiddenSpeed(Player player) {
+        return (float) getAttributeValue(Attributes.MOVEMENT_SPEED);
     }
 
     // ---------------- habilidades ----------------
@@ -205,25 +380,41 @@ public class MinionEntity extends TamableAnimal {
         updateSwingTime();
         super.aiStep();
 
-        if (GLIDERS.contains(getPart(PartSlot.LEGS))) {
-            if (!onGround() && getDeltaMovement().y < 0) setDeltaMovement(getDeltaMovement().multiply(1.0, 0.6, 1.0));
+        if (Abilities.glider(getPart(PartSlot.LEGS)) && !onGround() && getDeltaMovement().y < 0) {
+            setDeltaMovement(getDeltaMovement().multiply(1.0, 0.6, 1.0));
         }
         if (level().isClientSide) return;
-        if (SWIMMERS.contains(getPart(PartSlot.TORSO))) setAirSupply(getMaxAirSupply());
+        if (Abilities.swimmer(getPart(PartSlot.TORSO))) setAirSupply(getMaxAirSupply());
 
         if (abilityCooldown > 0) abilityCooldown--;
+        if (leapCooldown > 0) leapCooldown--;
         LivingEntity target = getTarget();
-        if (abilityCooldown == 0 && target != null && target.isAlive() && !isOrderedToSit()) {
-            useHeadAbility(target);
-        }
+        if (target == null || !target.isAlive() || isOrderedToSit() || isVehicle()) return;
+
+        if (leapCooldown == 0 && onGround() && Abilities.jumper(getPart(PartSlot.LEGS))) leap(target);
+        if (abilityCooldown == 0) useHeadAbility(target);
+    }
+
+    private void leap(LivingEntity target) {
+        double distance = distanceTo(target);
+        if (distance < 3 || distance > 9) return;
+        Vec3 way = new Vec3(target.getX() - getX(), 0, target.getZ() - getZ()).normalize().scale(0.8);
+        setDeltaMovement(way.x, 0.65, way.z);
+        leapCooldown = 60;
     }
 
     private void useHeadAbility(LivingEntity target) {
         String head = getPart(PartSlot.HEAD);
+        String ability = Abilities.of(com.necromancy.PartKind.HEAD, head);
+        if (ability == null) return;
         double distance = distanceTo(target);
-        if (distance < 4 || distance > 20) return;
 
-        if (head.equals("minecraft:enderman")) {
+        if (ability.equals("explosion")) {
+            if (distance < 3.5) explode(target);
+            return;
+        }
+        if (distance < 4 || distance > 20) return;
+        if (ability.equals("teleport")) {
             if (randomTeleport(target.getX() + random.nextDouble() - 0.5, target.getY(),
                     target.getZ() + random.nextDouble() - 0.5, true)) abilityCooldown = 100;
             return;
@@ -233,26 +424,59 @@ public class MinionEntity extends TamableAnimal {
         double dx = target.getX() - getX();
         double dz = target.getZ() - getZ();
         double flat = Math.sqrt(dx * dx + dz * dz);
-
-        if (ARCHERS.contains(head)) {
-            Arrow arrow = new Arrow(level(), this);
-            if (head.equals("minecraft:stray")) {
-                arrow.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 200));
+        switch (ability) {
+            case "arrows", "slow_arrows" -> {
+                Arrow arrow = new Arrow(level(), this);
+                if (ability.equals("slow_arrows")) {
+                    arrow.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 200));
+                }
+                arrow.shoot(dx, target.getY(0.33) - arrow.getY() + flat * 0.2, dz, 1.6F, 4.0F);
+                level().addFreshEntity(arrow);
+                abilityCooldown = 40;
             }
-            arrow.shoot(dx, target.getY(0.33) - arrow.getY() + flat * 0.2, dz, 1.6F, 4.0F);
-            level().addFreshEntity(arrow);
-            abilityCooldown = 40;
-        } else if (head.equals("minecraft:blaze") || head.equals("minecraft:ghast")) {
-            SmallFireball ball = new SmallFireball(level(), this, dx, target.getY(0.5) - getEyeY(), dz);
-            ball.setPos(getX(), getEyeY(), getZ());
-            level().addFreshEntity(ball);
-            abilityCooldown = 60;
-        } else if (head.equals("minecraft:snow_golem")) {
-            Snowball ball = new Snowball(level(), this);
-            ball.shoot(dx, target.getEyeY() - 1.1 - ball.getY() + flat * 0.2, dz, 1.6F, 8.0F);
-            level().addFreshEntity(ball);
-            abilityCooldown = 20;
+            case "fireball" -> {
+                SmallFireball ball = new SmallFireball(level(), this, dx, target.getY(0.5) - getEyeY(), dz);
+                ball.setPos(getX(), getEyeY(), getZ());
+                level().addFreshEntity(ball);
+                abilityCooldown = 60;
+            }
+            case "snowball" -> {
+                Snowball ball = new Snowball(level(), this);
+                ball.shoot(dx, target.getEyeY() - 1.1 - ball.getY() + flat * 0.2, dz, 1.6F, 8.0F);
+                level().addFreshEntity(ball);
+                abilityCooldown = 20;
+            }
+            case "sonic_boom" -> {
+                if (distance <= 16) sonicBoom(target);
+            }
+            default -> {}
         }
+    }
+
+    /** Explosao que so fere o alvo e outros monstros: nao quebra blocos nem atinge o dono. */
+    private void explode(LivingEntity target) {
+        for (LivingEntity other : level().getEntitiesOfClass(LivingEntity.class, getBoundingBox().inflate(3.0))) {
+            if (other == this || (other != target && !(other instanceof Enemy)) || isSibling(other)) continue;
+            other.hurt(damageSources().explosion(this, this), 12.0F);
+            other.knockback(1.0, getX() - other.getX(), getZ() - other.getZ());
+        }
+        ((ServerLevel) level()).sendParticles(ParticleTypes.EXPLOSION_EMITTER, getX(), getY() + 1, getZ(), 1, 0, 0, 0, 0);
+        playSound(SoundEvents.GENERIC_EXPLODE, 1.0F, 1.0F);
+        abilityCooldown = 200;
+    }
+
+    private void sonicBoom(LivingEntity target) {
+        Vec3 from = getEyePosition();
+        Vec3 way = target.getEyePosition().subtract(from);
+        Vec3 step = way.normalize();
+        for (int i = 1; i <= (int) way.length(); i++) {
+            Vec3 point = from.add(step.scale(i));
+            ((ServerLevel) level()).sendParticles(ParticleTypes.SONIC_BOOM, point.x, point.y, point.z, 1, 0, 0, 0, 0);
+        }
+        playSound(SoundEvents.WARDEN_SONIC_BOOM, 2.0F, 1.0F);
+        target.hurt(damageSources().sonicBoom(this), 10.0F);
+        target.knockback(1.2, -step.x, -step.z);
+        abilityCooldown = 100;
     }
 
     @Override
@@ -266,20 +490,30 @@ public class MinionEntity extends TamableAnimal {
                 default -> null;
             };
             if (effect != null) living.addEffect(new MobEffectInstance(effect, 100), this);
+            if (getPart(PartSlot.RIGHT_ARM).equals("minecraft:iron_golem")
+                    || getPart(PartSlot.LEFT_ARM).equals("minecraft:iron_golem")) {
+                living.setDeltaMovement(living.getDeltaMovement().add(0, 0.5, 0));
+                living.hurtMarked = true;
+            }
         }
         return hit;
     }
 
     @Override
+    protected float getJumpPower() {
+        return super.getJumpPower() + (Abilities.jumper(getPart(PartSlot.LEGS)) ? 0.22F : 0);
+    }
+
+    @Override
     public boolean onClimbable() {
-        boolean spiderLegs = CLIMBERS.contains(getPart(PartSlot.LEGS));
-        return (spiderLegs && horizontalCollision) || super.onClimbable();
+        return (Abilities.climber(getPart(PartSlot.LEGS)) && horizontalCollision) || super.onClimbable();
     }
 
     @Override
     public boolean causeFallDamage(float distance, float multiplier, DamageSource source) {
-        if (GLIDERS.contains(getPart(PartSlot.LEGS))) return false;
-        return super.causeFallDamage(distance, multiplier, source);
+        String legs = getPart(PartSlot.LEGS);
+        if (Abilities.glider(legs)) return false;
+        return super.causeFallDamage(Abilities.jumper(legs) ? distance - 4 : distance, multiplier, source);
     }
 
     @Override
@@ -295,10 +529,13 @@ public class MinionEntity extends TamableAnimal {
         }
     }
 
-    /** Como o lobo: apanhar faz o lacaio levantar. */
+    /** Parado e apanhando: passa a proteger o lugar. */
     @Override
     public boolean hurt(DamageSource source, float amount) {
-        if (!level().isClientSide && !isInvulnerableTo(source)) setOrderedToSit(false);
+        if (!level().isClientSide && !isInvulnerableTo(source) && getMode() == MinionMode.STAY
+                && source.getEntity() instanceof LivingEntity attacker && !isOwnedBy(attacker)) {
+            setMode(MinionMode.GUARD);
+        }
         return super.hurt(source, amount);
     }
 
@@ -308,6 +545,10 @@ public class MinionEntity extends TamableAnimal {
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
         for (PartSlot slot : PartSlot.values()) tag.putString("Part" + slot.ordinal(), getPart(slot));
+        tag.putInt("Mode", getMode().ordinal());
+        tag.putLong("GuardPos", guardPos.asLong());
+        tag.putInt("Souls", souls);
+        if (!saddle.isEmpty()) tag.put("Saddle", saddle.save(new CompoundTag()));
     }
 
     @Override
@@ -317,6 +558,13 @@ public class MinionEntity extends TamableAnimal {
             String key = "Part" + slot.ordinal();
             if (tag.contains(key)) setPart(slot, tag.getString(key));
         }
+        MinionMode mode = tag.contains("Mode") ? MinionMode.byId(tag.getInt("Mode"))
+                : isOrderedToSit() ? MinionMode.STAY : MinionMode.FOLLOW;
+        entityData.set(MODE, mode.ordinal());
+        guardPos = BlockPos.of(tag.getLong("GuardPos"));
+        if (mode == MinionMode.GUARD) restrictTo(guardPos, GUARD_RADIUS);
+        souls = tag.getInt("Souls");
+        setSaddle(ItemStack.of(tag.getCompound("Saddle")));
         applyPartStats();
         if (getHealth() > getMaxHealth()) setHealth(getMaxHealth());
     }

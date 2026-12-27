@@ -27,13 +27,16 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.items.ItemStackHandler;
 
 public class AltarBlockEntity extends BlockEntity implements MenuProvider {
-    /** Slots 0 a 4 seguem PartSlot; o slot 5 e o sangue. Os bracos sao opcionais. */
+    /** Slots 0 a 4 seguem PartSlot; o 5 e o sangue e o 6 as almas. Bracos e almas sao opcionais. */
     public static final int BLOOD_SLOT = PartSlot.values().length;
 
-    public final ItemStackHandler items = new ItemStackHandler(BLOOD_SLOT + 1) {
+    public static final int SOUL_SLOT = BLOOD_SLOT + 1;
+
+    public final ItemStackHandler items = new ItemStackHandler(BLOOD_SLOT + 2) {
         @Override
         public boolean isItemValid(int slot, ItemStack stack) {
             if (slot == BLOOD_SLOT) return stack.is(ModRegistry.BLOOD_FLASK.get());
+            if (slot == SOUL_SLOT) return stack.is(ModRegistry.SOUL.get());
             return stack.getItem() instanceof BodyPartItem part && part.kind() == PartSlot.values()[slot].kind;
         }
 
@@ -73,6 +76,7 @@ public class AltarBlockEntity extends BlockEntity implements MenuProvider {
             ItemStack part = items.getStackInSlot(slot.ordinal());
             minion.setPart(slot, part.isEmpty() ? "" : BodyPartItem.mobOf(part));
         }
+        minion.setSouls(items.getStackInSlot(SOUL_SLOT).getCount());
         minion.applyPartStats();
         minion.setHealth(minion.getMaxHealth());
         minion.tame(player);
@@ -85,6 +89,7 @@ public class AltarBlockEntity extends BlockEntity implements MenuProvider {
         serverLevel.addFreshEntity(minion);
 
         for (int i = 0; i <= BLOOD_SLOT; i++) items.extractItem(i, 1, false);
+        items.setStackInSlot(SOUL_SLOT, ItemStack.EMPTY); // todas as almas do slot sao usadas
         serverLevel.sendParticles(ParticleTypes.SOUL, minion.getX(), minion.getY() + 1, minion.getZ(), 30, 0.3, 0.6, 0.3, 0.02);
         serverLevel.playSound(null, pos, SoundEvents.ZOMBIE_VILLAGER_CONVERTED, SoundSource.BLOCKS, 1.0F, 0.8F);
     }
@@ -93,6 +98,7 @@ public class AltarBlockEntity extends BlockEntity implements MenuProvider {
     protected void saveAdditional(CompoundTag tag) {
         super.saveAdditional(tag);
         tag.put("Items", items.serializeNBT());
+        tag.putInt("Format", 4);
     }
 
     @Override
@@ -100,10 +106,11 @@ public class AltarBlockEntity extends BlockEntity implements MenuProvider {
         super.load(tag);
         ItemStackHandler saved = new ItemStackHandler();
         saved.deserializeNBT(tag.getCompound("Items"));
-        boolean old = saved.getSlots() == 7; // formato da 0.1.0, com duas pernas
-        for (int i = 0; i <= BLOOD_SLOT; i++) {
-            int from = old && i == BLOOD_SLOT ? 6 : i;
-            items.setStackInSlot(i, from < saved.getSlots() ? saved.getStackInSlot(from) : ItemStack.EMPTY);
+        // 0.1.0 tinha duas pernas (7 slots) e nao gravava o formato
+        boolean old = !tag.contains("Format") && saved.getSlots() == 7;
+        for (int i = 0; i <= SOUL_SLOT; i++) {
+            int from = old && i == BLOOD_SLOT ? 6 : old && i == SOUL_SLOT ? -1 : i;
+            items.setStackInSlot(i, from >= 0 && from < saved.getSlots() ? saved.getStackInSlot(from) : ItemStack.EMPTY);
         }
     }
 

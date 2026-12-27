@@ -3,6 +3,7 @@ package com.necromancy;
 import com.necromancy.entity.MinionEntity;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -34,6 +35,14 @@ public class CommonEvents {
         boolean byOwner = killer instanceof Player
                 || (killer instanceof MinionEntity minion && minion.getOwnerUUID() != null);
         if (!byOwner) return;
+
+        if (killer instanceof LivingEntity hunter && hunter.getMainHandItem().is(ModRegistry.SCYTHE.get())
+                && event.getSource().getDirectEntity() == hunter && victim instanceof Mob
+                && !(victim instanceof MinionEntity)
+                && victim.getRandom().nextDouble() < Config.SOUL_CHANCE.get()) {
+            event.getDrops().add(new ItemEntity(victim.level(), victim.getX(), victim.getY(), victim.getZ(),
+                    new ItemStack(ModRegistry.SOUL.get())));
+        }
 
         double chance = Config.DROP_CHANCE.get() + Config.LOOTING_BONUS.get() * event.getLootingLevel();
         for (PartKind kind : Anatomy.partsOf(victim.getType())) {

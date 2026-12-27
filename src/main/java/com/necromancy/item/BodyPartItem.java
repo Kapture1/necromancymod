@@ -1,5 +1,6 @@
 package com.necromancy.item;
 
+import com.necromancy.Abilities;
 import com.necromancy.MobStats;
 import com.necromancy.PartKind;
 import com.necromancy.client.PartItemRenderer;
@@ -76,7 +77,7 @@ public class BodyPartItem extends Item {
             }
             case LEG -> stat(lines, "speed", number(MobStats.speed(mob)));
         }
-        String ability = ability(mob);
+        String ability = Abilities.of(kind, mob);
         if (ability != null) {
             lines.add(Component.translatable("ability.necromancy." + ability).withStyle(ChatFormatting.LIGHT_PURPLE));
         }
@@ -84,39 +85,6 @@ public class BodyPartItem extends Item {
 
     private static void stat(List<Component> lines, String key, Object... values) {
         lines.add(Component.translatable("tooltip.necromancy." + key, values).withStyle(ChatFormatting.GRAY));
-    }
-
-    /** Habilidade que esta parte deste mob da ao lacaio, ou null. */
-    @Nullable
-    private String ability(String mob) {
-        String name = mob.replace("minecraft:", "");
-        return switch (kind) {
-            case HEAD -> switch (name) {
-                case "skeleton", "pillager", "illusioner" -> "arrows";
-                case "stray" -> "slow_arrows";
-                case "blaze", "ghast" -> "fireball";
-                case "snow_golem" -> "snowball";
-                case "enderman" -> "teleport";
-                case "cave_spider", "bee" -> "poison";
-                case "wither_skeleton" -> "wither";
-                case "husk" -> "hunger";
-                default -> null;
-            };
-            case TORSO -> {
-                if (MobStats.type(mob).fireImmune()) yield "fireproof";
-                yield switch (name) {
-                    case "drowned", "turtle", "squid", "glow_squid", "axolotl", "frog", "dolphin",
-                            "guardian", "elder_guardian" -> "water";
-                    default -> null;
-                };
-            }
-            case LEG -> switch (name) {
-                case "spider", "cave_spider" -> "climb";
-                case "chicken", "parrot" -> "glide";
-                default -> null;
-            };
-            case ARM -> null;
-        };
     }
 
     private static String number(double value) {

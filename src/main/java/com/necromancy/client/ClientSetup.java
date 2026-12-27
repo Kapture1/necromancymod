@@ -14,7 +14,10 @@ import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 public final class ClientSetup {
     @SubscribeEvent
     public static void onSetup(FMLClientSetupEvent event) {
-        event.enqueueWork(() -> MenuScreens.register(ModRegistry.ALTAR_MENU.get(), AltarScreen::new));
+        event.enqueueWork(() -> {
+            MenuScreens.register(ModRegistry.ALTAR_MENU.get(), AltarScreen::new);
+            MenuScreens.register(ModRegistry.MINION_MENU.get(), MinionScreen::new);
+        });
     }
 
     @SubscribeEvent

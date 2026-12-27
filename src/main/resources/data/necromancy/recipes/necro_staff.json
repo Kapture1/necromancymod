@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "F",
+    "B",
+    "B"
+  ],
+  "key": {
+    "F": {
+      "item": "necromancy:blood_flask"
+    },
+    "B": {
+      "item": "minecraft:bone"
+    }
+  },
+  "result": {
+    "item": "necromancy:necro_staff"
+  }
+}
