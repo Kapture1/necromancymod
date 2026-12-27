@@ -3,6 +3,7 @@ package com.necromancy.client;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.necromancy.PartSlot;
 import com.necromancy.entity.MinionEntity;
+import java.util.Set;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.client.renderer.entity.RenderLayerParent;
@@ -15,6 +16,11 @@ import org.joml.Vector3f;
  * vao nas articulacoes do torso. Com tudo do mesmo mob, o resultado e o proprio mob.
  */
 public class MinionPartsLayer extends RenderLayer<MinionEntity, MinionRenderer.EmptyModel> {
+    /** Modelos que sabem dobrar as pernas para sentar. */
+    private static final Set<String> HUMAN_LEGS = Set.of("zombie", "husk", "drowned", "zombie_villager", "giant",
+            "skeleton", "stray", "wither_skeleton", "enderman", "piglin", "piglin_brute", "zombified_piglin",
+            "pillager", "vindicator", "evoker", "illusioner");
+
     public MinionPartsLayer(RenderLayerParent<MinionEntity, MinionRenderer.EmptyModel> parent) {
         super(parent);
     }
@@ -37,7 +43,7 @@ public class MinionPartsLayer extends RenderLayer<MinionEntity, MinionRenderer.E
         boolean sitting = entity.isInSittingPose();
         float attack = entity.getAttackAnim(partialTick);
         int overlay = LivingEntityRenderer.getOverlayCoords(entity, 0);
-        boolean humanLegs = legsMob.endsWith("zombie") || legsMob.endsWith("skeleton") || legsMob.endsWith("piglin");
+        boolean humanLegs = HUMAN_LEGS.contains(legsMob.replace("minecraft:", ""));
         float legHeight = Math.max(0, 24 - legsRig.hip().y);
         float drop = sitting ? legHeight * (humanLegs ? 0.85F : 0.5F) : 0;
 
