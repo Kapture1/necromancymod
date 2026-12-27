@@ -1,6 +1,8 @@
 package com.necromancy.client;
 
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.necromancy.MobStats;
+import com.necromancy.PartKind;
 import com.necromancy.PartSlot;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -11,6 +13,8 @@ import javax.annotation.Nullable;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.geom.ModelLayerLocation;
 import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
@@ -23,8 +27,23 @@ import com.mojang.blaze3d.vertex.PoseStack;
  * os nomes padrao ("head", "body", "right_arm", "right_hind_leg"...).
  */
 public final class PartLibrary {
-    /** Pedaco pronto: modelos, textura e caixa em pixels. */
-    public record Piece(List<ModelPart> parts, ResourceLocation texture, Vector3f min, Vector3f max) {
+    /** Camada extra por cima da parte: la, roupa ou olhos que brilham. */
+    public record Overlay(List<ModelPart> parts, ResourceLocation texture, boolean glowing) {}
+
+    /** Pedaco pronto: modelos, textura, camadas extras e caixa em pixels. */
+    public record Piece(List<ModelPart> parts, ResourceLocation texture, List<Overlay> overlays,
+                        Vector3f min, Vector3f max) {
+        void render(PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
+            VertexConsumer base = buffers.getBuffer(RenderType.entityCutoutNoCull(texture));
+            for (ModelPart part : parts) part.render(pose, base, light, overlay);
+            for (Overlay extra : overlays) {
+                VertexConsumer buffer = buffers.getBuffer(extra.glowing()
+                        ? RenderType.eyes(extra.texture())
+                        : RenderType.entityCutoutNoCull(extra.texture()));
+                for (ModelPart part : extra.parts()) part.render(pose, buffer, light, overlay);
+            }
+        }
+
         float sizeY() {
             return max.y - min.y;
         }
@@ -41,6 +60,7 @@ public final class PartLibrary {
     private static final Map<String, Piece> CACHE = new HashMap<>();
     private static final String[] CONTAINERS = {"root", "bone", "body", "upper_body", "neck"};
 
+    @Nullable
     public static Piece get(String mobId, PartSlot slot) {
         return CACHE.computeIfAbsent(mobId + "#" + slot, key -> {
             Piece piece = build(mobId, slot);
@@ -83,9 +103,9 @@ public final class PartLibrary {
     }
 
     @Nullable
-    private static ModelPart bake(ResourceLocation mob) {
+    private static ModelPart bake(ResourceLocation mob, String layer) {
         try {
-            return Minecraft.getInstance().getEntityModels().bakeLayer(new ModelLayerLocation(mob, "main"));
+            return Minecraft.getInstance().getEntityModels().bakeLayer(new ModelLayerLocation(mob, layer));
         } catch (IllegalArgumentException e) {
             return null;
         }
@@ -96,7 +116,7 @@ public final class PartLibrary {
         EntityType<?> type = MobStats.type(mobId);
         ResourceLocation id = ResourceLocation.tryParse(mobId);
         if (id == null) return null;
-        ModelPart root = bake(id);
+        ModelPart root = bake(id, "main");
         if (root == null) return null;
 
         ModelPart main = null;
@@ -139,13 +159,49 @@ public final class PartLibrary {
         if (torso && z > y * 1.3F) {
             rotate(main, (float) Math.PI / 2, 0);
             box = measure(main, true);
-        } else if ((slot.kind == com.necromancy.PartKind.ARM || slot.kind == com.necromancy.PartKind.LEG)
+        } else if ((slot.kind == PartKind.ARM || slot.kind == PartKind.LEG)
                 && x > y * 1.5F && x > z) {
             rotate(main, 0, (float) Math.PI / 2);
             box = measure(main, false);
         }
         if (box == null) return null;
-        return new Piece(parts, texture, box[0], box[1]);
+        return new Piece(parts, texture, overlays(mobId, slot, main, parts), box[0], box[1]);
+    }
+
+    private static List<Overlay> overlays(String mobId, PartSlot slot, ModelPart main, List<ModelPart> parts) {
+        List<Overlay> result = new ArrayList<>();
+        switch (mobId) {
+            case "minecraft:sheep" -> addLayer(result, mobId, "fur", "textures/entity/sheep/sheep_fur.png", slot, main);
+            case "minecraft:stray" -> addLayer(result, mobId, "outer", "textures/entity/skeleton/stray_overlay.png", slot, main);
+            case "minecraft:drowned" -> addLayer(result, mobId, "outer", "textures/entity/zombie/drowned_outer_layer.png", slot, main);
+            case "minecraft:enderman" -> {
+                if (slot.kind == PartKind.HEAD) {
+                    result.add(new Overlay(parts, new ResourceLocation("textures/entity/enderman/enderman_eyes.png"), true));
+                }
+            }
+            case "minecraft:spider", "minecraft:cave_spider" -> {
+                if (slot.kind == PartKind.HEAD) {
+                    result.add(new Overlay(parts, new ResourceLocation("textures/entity/spider_eyes.png"), true));
+                }
+            }
+            default -> {}
+        }
+        return result;
+    }
+
+    /** Usa a mesma parte de um segundo modelo do mob, com a mesma rotacao da parte principal. */
+    private static void addLayer(List<Overlay> result, String mobId, String layer, String texture,
+                                 PartSlot slot, ModelPart main) {
+        ModelPart root = bake(new ResourceLocation(mobId), layer);
+        if (root == null) return;
+        for (String name : names(mobId, slot)) {
+            ModelPart part = find(root, name, 2);
+            if (part == null) continue;
+            part.setPos(0, 0, 0);
+            rotate(part, main.xRot, main.zRot);
+            result.add(new Overlay(List.of(part), new ResourceLocation(texture), false));
+            return;
+        }
     }
 
     private static void rotate(ModelPart part, float xRot, float zRot) {

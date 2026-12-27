@@ -1,13 +1,10 @@
 package com.necromancy.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import com.necromancy.PartSlot;
 import com.necromancy.entity.MinionEntity;
-import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.client.renderer.entity.RenderLayerParent;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
@@ -74,13 +71,12 @@ public class MinionPartsLayer extends RenderLayer<MinionEntity, MinionRenderer.E
     private static void draw(PoseStack pose, MultiBufferSource buffers, int light, int overlay, PartLibrary.Piece piece,
                              float jx, float jy, float jz, float xRot, float yRot,
                              float anchorX, float anchorY, float anchorZ) {
-        VertexConsumer buffer = buffers.getBuffer(RenderType.entityCutoutNoCull(piece.texture()));
         pose.pushPose();
         pose.translate(jx / 16F, jy / 16F, jz / 16F);
         pose.mulPose(Axis.YP.rotation(yRot));
         pose.mulPose(Axis.XP.rotation(xRot));
         pose.translate(-anchorX / 16F, -anchorY / 16F, -anchorZ / 16F);
-        for (ModelPart part : piece.parts()) part.render(pose, buffer, light, overlay);
+        piece.render(pose, buffers, light, overlay);
         pose.popPose();
     }
 }
