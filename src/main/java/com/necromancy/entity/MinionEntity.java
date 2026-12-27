@@ -93,10 +93,14 @@ public class MinionEntity extends TamableAnimal {
 
     public void applyPartStats() {
         getAttribute(Attributes.MAX_HEALTH).setBaseValue(MobStats.health(getPart(PartSlot.TORSO)));
-        getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(
-                MobStats.armDamage(getPart(PartSlot.RIGHT_ARM)) + MobStats.armDamage(getPart(PartSlot.LEFT_ARM)));
-        getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(
-                (MobStats.legSpeed(getPart(PartSlot.RIGHT_LEG)) + MobStats.legSpeed(getPart(PartSlot.LEFT_LEG))) / 2);
+        double arms = 0;
+        for (PartSlot slot : new PartSlot[]{PartSlot.RIGHT_ARM, PartSlot.LEFT_ARM}) {
+            if (!getPart(slot).isEmpty()) arms += MobStats.armDamage(getPart(slot));
+        }
+        // sem bracos ele ataca com o corpo
+        double body = MobStats.armDamage(getPart(PartSlot.TORSO)) * 1.5;
+        getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(Math.max(arms, body));
+        getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(MobStats.legSpeed(getPart(PartSlot.LEGS)));
     }
 
     /** Conta apenas lacaios em areas carregadas. */
@@ -145,6 +149,7 @@ public class MinionEntity extends TamableAnimal {
     public InteractionResult mobInteract(Player player, InteractionHand hand) {
         if (!isOwnedBy(player) || hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
         ItemStack stack = player.getItemInHand(hand);
+        if (stack.is(Items.NAME_TAG)) return InteractionResult.PASS; // deixa a etiqueta renomear
         if (stack.is(Items.ROTTEN_FLESH) && getHealth() < getMaxHealth()) {
             if (!level().isClientSide) {
                 heal(4.0F);
@@ -166,7 +171,7 @@ public class MinionEntity extends TamableAnimal {
         updateSwingTime();
         super.aiStep();
 
-        if (GLIDERS.contains(getPart(PartSlot.RIGHT_LEG)) || GLIDERS.contains(getPart(PartSlot.LEFT_LEG))) {
+        if (GLIDERS.contains(getPart(PartSlot.LEGS))) {
             if (!onGround() && getDeltaMovement().y < 0) setDeltaMovement(getDeltaMovement().multiply(1.0, 0.6, 1.0));
         }
         if (level().isClientSide) return;
@@ -233,13 +238,13 @@ public class MinionEntity extends TamableAnimal {
 
     @Override
     public boolean onClimbable() {
-        boolean spiderLegs = CLIMBERS.contains(getPart(PartSlot.RIGHT_LEG)) || CLIMBERS.contains(getPart(PartSlot.LEFT_LEG));
+        boolean spiderLegs = CLIMBERS.contains(getPart(PartSlot.LEGS));
         return (spiderLegs && horizontalCollision) || super.onClimbable();
     }
 
     @Override
     public boolean causeFallDamage(float distance, float multiplier, DamageSource source) {
-        if (GLIDERS.contains(getPart(PartSlot.RIGHT_LEG)) || GLIDERS.contains(getPart(PartSlot.LEFT_LEG))) return false;
+        if (GLIDERS.contains(getPart(PartSlot.LEGS))) return false;
         return super.causeFallDamage(distance, multiplier, source);
     }
 

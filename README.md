@@ -21,7 +21,9 @@ Se der erro, copie a mensagem (a primeira linha com `error:`) e mande de volta.
 - Altar: osso, frasco, osso / 3 pedregulhos / pedregulho, vazio, pedregulho.
 - Partes: matar mobs (10% por parte, +1% por nivel de Pilhagem).
 - Sangue: frasco de vidro na segunda mao e bater em qualquer criatura.
-- No altar: cabeca, torso, 2 bracos, 2 pernas e 1 sangue, depois **Reanimar**.
+- No altar: cabeca, torso, pernas e sangue (bracos opcionais), nome opcional, depois **Reanimar**.
+- A etiqueta (name tag) tambem renomeia o lacaio.
+- As pernas sao um item so, com todas as patas do mob.
 - Lacaio: clique direito senta/levanta; carne podre cura.
 
 ## Habilidades

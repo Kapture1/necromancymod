@@ -1,100 +1,237 @@
 package com.necromancy.client;
 
+import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.necromancy.MobStats;
-import com.necromancy.PartKind;
 import com.necromancy.PartSlot;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.Set;
 import javax.annotation.Nullable;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.model.EntityModel;
 import net.minecraft.client.model.geom.ModelLayerLocation;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.EntityRenderer;
+import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
 import org.joml.Vector3f;
-import com.mojang.blaze3d.vertex.PoseStack;
 
 /**
- * Recorta pedacos dos modelos vanilla. Funciona com qualquer mob cujo modelo use
- * os nomes padrao ("head", "body", "right_arm", "right_hind_leg"...).
+ * Recorta pedacos dos modelos vanilla e anima cada um com a classe de modelo do proprio mob,
+ * para que fiquem na mesma posicao e com o mesmo movimento do original.
  */
 public final class PartLibrary {
-    /** Camada extra por cima da parte: la, roupa ou olhos que brilham. */
-    public record Overlay(List<ModelPart> parts, ResourceLocation texture, boolean glowing) {}
+    private static final Map<String, Piece> PIECES = new HashMap<>();
+    private static final Map<String, Rig> RIGS = new HashMap<>();
+    private static final String[] CONTAINERS = {"root", "bone", "body", "upper_body", "neck"};
+    private static final String[] LEG_NAMES = {
+            "right_leg", "left_leg", "right_hind_leg", "left_hind_leg", "right_front_leg", "left_front_leg",
+            "right_middle_hind_leg", "left_middle_hind_leg", "right_middle_front_leg", "left_middle_front_leg",
+            "right_haunch", "left_haunch", "right_hind_foot", "left_hind_foot",
+            "tentacle0", "tentacle1", "tentacle2", "tentacle3", "tentacle4", "tentacle5", "tentacle6", "tentacle7"};
+    /** Nestes, o parametro "idade" do modelo e usado para asas ou tentaculos. */
+    private static final Set<String> NO_AGE = Set.of("minecraft:chicken", "minecraft:parrot",
+            "minecraft:squid", "minecraft:glow_squid");
 
-    /** Pedaco pronto: modelos, textura, camadas extras e caixa em pixels. */
-    public record Piece(List<ModelPart> parts, ResourceLocation texture, List<Overlay> overlays,
-                        Vector3f min, Vector3f max) {
-        void render(PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
-            VertexConsumer base = buffers.getBuffer(RenderType.entityCutoutNoCull(texture));
-            for (ModelPart part : parts) part.render(pose, base, light, overlay);
-            for (Overlay extra : overlays) {
-                VertexConsumer buffer = buffers.getBuffer(extra.glowing()
-                        ? RenderType.eyes(extra.texture())
-                        : RenderType.entityCutoutNoCull(extra.texture()));
-                for (ModelPart part : extra.parts()) part.render(pose, buffer, light, overlay);
+    /** Uma parte e os pais dela, do mais alto ate ela mesma. */
+    private record Chain(List<String> path, List<ModelPart> parts) {
+        ModelPart last() {
+            return parts.get(parts.size() - 1);
+        }
+
+        void apply(PoseStack pose) {
+            for (int i = 0; i < parts.size() - 1; i++) parts.get(i).translateAndRotate(pose);
+        }
+
+        /** Ponto de articulacao em pixels, no espaco do modelo. */
+        Vector3f pivot() {
+            PoseStack pose = new PoseStack();
+            for (ModelPart part : parts) part.translateAndRotate(pose);
+            return pose.last().pose().transformPosition(new Vector3f()).mul(16F);
+        }
+    }
+
+    /** Onde as outras partes se encaixam neste mob. */
+    public record Rig(Vector3f hip, Vector3f neck, Vector3f rightShoulder, Vector3f leftShoulder, boolean upright) {}
+
+    /** Camada extra: la da ovelha, roupa do stray, olhos da aranha. */
+    private record Extra(List<Chain> chains, ResourceLocation texture, boolean glowing) {}
+
+    public static final class Piece {
+        private final String mobId;
+        private final ModelPart root;
+        @Nullable private final EntityModel<?> model;
+        private final LivingEntity dummy;
+        private final ResourceLocation texture;
+        private final List<Chain> chains;
+        private final List<ModelPart> hidden = new ArrayList<>();
+        private final List<Extra> extras = new ArrayList<>();
+        private Vector3f min;
+        private Vector3f max;
+
+        private Piece(String mobId, ModelPart root, @Nullable EntityModel<?> model, LivingEntity dummy,
+                      ResourceLocation texture, List<Chain> chains) {
+            this.mobId = mobId;
+            this.root = root;
+            this.model = model;
+            this.dummy = dummy;
+            this.texture = texture;
+            this.chains = chains;
+        }
+
+        public Vector3f min() {
+            return min;
+        }
+
+        public Vector3f max() {
+            return max;
+        }
+
+        /** Volta para a pose de fabrica do modelo. */
+        public void rest() {
+            root.getAllParts().forEach(ModelPart::resetPose);
+            show();
+        }
+
+        @SuppressWarnings({"unchecked", "rawtypes"})
+        public void animate(float limbSwing, float limbSwingAmount, float age, float headYaw, float headPitch,
+                            float attack, boolean riding) {
+            root.getAllParts().forEach(ModelPart::resetPose);
+            if (model != null) {
+                EntityModel raw = model;
+                raw.young = false;
+                raw.riding = riding;
+                raw.attackTime = attack;
+                try {
+                    raw.prepareMobModel(dummy, limbSwing, limbSwingAmount, 0);
+                    raw.setupAnim(dummy, limbSwing, limbSwingAmount, NO_AGE.contains(mobId) ? 0 : age,
+                            headYaw, headPitch);
+                } catch (RuntimeException e) {
+                    // modelo que exige algo que o boneco nao tem: fica parado
+                    root.getAllParts().forEach(ModelPart::resetPose);
+                }
+            }
+            show();
+        }
+
+        /** Alguns modelos escondem partes conforme o estado; aqui decidimos nos. */
+        private void show() {
+            for (Chain chain : chains) chain.parts().forEach(part -> part.visible = true);
+            hidden.forEach(part -> part.visible = false);
+        }
+
+        public void render(PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
+            draw(chains, chains, pose, buffers.getBuffer(RenderType.entityCutoutNoCull(texture)), light, overlay);
+            for (Extra extra : extras) {
+                RenderType type = extra.glowing() ? RenderType.eyes(extra.texture())
+                        : RenderType.entityCutoutNoCull(extra.texture());
+                draw(extra.chains(), chains, pose, buffers.getBuffer(type), extra.glowing() ? 0xF000F0 : light, overlay);
             }
         }
 
-        float sizeY() {
-            return max.y - min.y;
-        }
-
-        float centerX() {
-            return (min.x + max.x) / 2;
-        }
-
-        float centerZ() {
-            return (min.z + max.z) / 2;
+        private static void draw(List<Chain> drawn, List<Chain> posed, PoseStack pose, VertexConsumer buffer,
+                                 int light, int overlay) {
+            for (Chain chain : drawn) {
+                if (drawn != posed) {
+                    for (Chain source : posed) {
+                        if (source.path().equals(chain.path())) {
+                            for (int i = 0; i < chain.parts().size(); i++) {
+                                chain.parts().get(i).copyFrom(source.parts().get(i));
+                            }
+                        }
+                    }
+                }
+                pose.pushPose();
+                chain.apply(pose);
+                chain.last().render(pose, buffer, light, overlay);
+                pose.popPose();
+            }
         }
     }
 
-    private static final Map<String, Piece> CACHE = new HashMap<>();
-    private static final String[] CONTAINERS = {"root", "bone", "body", "upper_body", "neck"};
-
+    /** Devolve null quando o mob nao tem essa parte. */
     @Nullable
     public static Piece get(String mobId, PartSlot slot) {
-        return CACHE.computeIfAbsent(mobId + "#" + slot, key -> {
-            Piece piece = build(mobId, slot);
-            // nunca deixar um buraco no corpo
-            return piece != null ? piece : build("minecraft:zombie", slot);
-        });
+        if (mobId.isEmpty()) return null;
+        String key = mobId + "#" + slot;
+        Piece piece = PIECES.get(key);
+        if (piece != null && piece.dummy.level() != Minecraft.getInstance().level) {
+            clear();
+            piece = null;
+        }
+        if (piece == null && !PIECES.containsKey(key)) {
+            piece = build(mobId, slot);
+            if (Minecraft.getInstance().level != null) PIECES.put(key, piece);
+        }
+        return piece;
     }
 
-    private static String[] names(String mobId, PartSlot slot) {
-        boolean right = slot == PartSlot.RIGHT_ARM || slot == PartSlot.RIGHT_LEG;
-        String side = right ? "right" : "left";
-        String tentacle = right ? "tentacle0" : "tentacle4";
-        return switch (slot.kind) {
-            case HEAD -> mobId.endsWith("squid") || mobId.equals("minecraft:ghast")
-                    ? new String[]{"body"}
-                    : new String[]{"head", "head_parts"};
-            case TORSO -> new String[]{"body", "body0", "upper_body", "cube", "cube0"};
-            case ARM -> new String[]{side + "_arm", side + "_front_leg", side + "_wing", tentacle, side + "_leg"};
-            case LEG -> new String[]{side + "_leg", side + "_hind_leg", side + "_haunch", tentacle};
-        };
+    public static Rig rig(String mobId) {
+        Rig rig = RIGS.get(mobId);
+        if (rig == null) {
+            rig = buildRig(mobId);
+            RIGS.put(mobId, rig);
+        }
+        return rig;
+    }
+
+    private static Rig buildRig(String mobId) {
+        Piece torso = get(mobId, PartSlot.TORSO);
+        Piece head = get(mobId, PartSlot.HEAD);
+        Piece legs = get(mobId, PartSlot.LEGS);
+        Piece right = get(mobId, PartSlot.RIGHT_ARM);
+        Piece left = get(mobId, PartSlot.LEFT_ARM);
+        for (Piece piece : new Piece[]{torso, head, legs, right, left}) {
+            if (piece != null) piece.animate(0, 0, 0, 0, 0, 0, false);
+        }
+
+        Vector3f min = torso != null ? torso.min : new Vector3f(-4, 0, -2);
+        Vector3f max = torso != null ? torso.max : new Vector3f(4, 12, 2);
+        float cx = (min.x + max.x) / 2;
+        float cz = (min.z + max.z) / 2;
+        boolean upright = max.y - min.y >= max.z - min.z;
+
+        Vector3f hip = new Vector3f(cx, max.y, cz);
+        if (legs != null) {
+            hip = new Vector3f();
+            for (Chain chain : legs.chains) hip.add(chain.pivot());
+            hip.div(legs.chains.size());
+        }
+        Vector3f neck = head != null ? head.chains.get(0).pivot()
+                : new Vector3f(cx, min.y, upright ? cz : min.z);
+        Vector3f rightShoulder = right != null ? right.chains.get(0).pivot() : new Vector3f(min.x - 1, min.y + 2, cz);
+        Vector3f leftShoulder = left != null ? left.chains.get(0).pivot() : new Vector3f(max.x + 1, min.y + 2, cz);
+        return new Rig(hip, neck, rightShoulder, leftShoulder, upright);
     }
 
     @Nullable
-    private static ModelPart find(ModelPart root, String name, int depth) {
+    private static List<ModelPart> find(ModelPart root, String name, int depth, List<String> path) {
         try {
-            return root.getChild(name);
+            ModelPart child = root.getChild(name);
+            path.add(name);
+            return new ArrayList<>(List.of(child));
         } catch (NoSuchElementException ignored) {
             // procurar dentro dos agrupadores
         }
         if (depth <= 0) return null;
         for (String container : CONTAINERS) {
             try {
-                ModelPart found = find(root.getChild(container), name, depth - 1);
-                if (found != null) return found;
+                ModelPart group = root.getChild(container);
+                path.add(container);
+                List<ModelPart> found = find(group, name, depth - 1, path);
+                if (found != null) {
+                    found.add(0, group);
+                    return found;
+                }
+                path.remove(path.size() - 1);
             } catch (NoSuchElementException ignored) {
                 // este modelo nao tem esse agrupador
             }
@@ -102,157 +239,157 @@ public final class PartLibrary {
         return null;
     }
 
+    private static boolean addChain(List<Chain> chains, ModelPart root, String name) {
+        List<String> path = new ArrayList<>();
+        List<ModelPart> parts = find(root, name, 2, path);
+        if (parts == null) return false;
+        if (chains.stream().noneMatch(chain -> chain.path().equals(path))) chains.add(new Chain(path, parts));
+        return true;
+    }
+
+    private static void addFirst(List<Chain> chains, ModelPart root, String... names) {
+        for (String name : names) {
+            if (addChain(chains, root, name)) return;
+        }
+    }
+
+    private static List<Chain> select(ModelPart root, String mobId, PartSlot slot) {
+        List<Chain> chains = new ArrayList<>();
+        switch (slot) {
+            case HEAD -> {
+                if (mobId.equals("minecraft:ghast")) addFirst(chains, root, "body");
+                else addFirst(chains, root, "head", "head_parts");
+                if (chains.isEmpty()) return chains;
+                boolean illager = mobId.endsWith("pillager") || mobId.endsWith("vindicator")
+                        || mobId.endsWith("evoker") || mobId.endsWith("illusioner");
+                if (!illager) addChain(chains, root, "hat");
+                for (String extra : new String[]{"beak", "red_thing", "right_ear", "left_ear", "nose"}) {
+                    // no aldeao o nariz ja vem dentro da cabeca
+                    if (chains.get(0).path().size() == 1) {
+                        List<String> path = new ArrayList<>();
+                        List<ModelPart> parts = find(root, extra, 0, path);
+                        if (parts != null) chains.add(new Chain(path, parts));
+                    }
+                }
+            }
+            case TORSO -> {
+                addFirst(chains, root, "body", "body0", "upper_body", "cube", "cube0");
+                if (chains.isEmpty()) return chains;
+                for (String extra : new String[]{"body1", "lower_body", "upper_body", "tail", "tail1", "tail2", "arms"}) {
+                    addChain(chains, root, extra);
+                }
+            }
+            case RIGHT_ARM -> addFirst(chains, root, "right_arm", "right_wing");
+            case LEFT_ARM -> addFirst(chains, root, "left_arm", "left_wing");
+            case LEGS -> {
+                for (String name : LEG_NAMES) addChain(chains, root, name);
+            }
+        }
+        return chains;
+    }
+
     @Nullable
-    private static ModelPart bake(ResourceLocation mob, String layer) {
+    private static ModelPart bake(String mobId, String layer) {
+        ResourceLocation id = ResourceLocation.tryParse(mobId);
+        if (id == null) return null;
         try {
-            return Minecraft.getInstance().getEntityModels().bakeLayer(new ModelLayerLocation(mob, layer));
+            return Minecraft.getInstance().getEntityModels().bakeLayer(new ModelLayerLocation(id, layer));
         } catch (IllegalArgumentException e) {
             return null;
         }
     }
 
-    @Nullable
-    private static Piece build(String mobId, PartSlot slot) {
-        EntityType<?> type = MobStats.type(mobId);
-        ResourceLocation id = ResourceLocation.tryParse(mobId);
-        if (id == null) return null;
-        ModelPart root = bake(id, "main");
-        if (root == null) return null;
-
-        ModelPart main = null;
-        for (String name : names(mobId, slot)) {
-            main = find(root, name, 2);
-            if (main != null) break;
-        }
-        if (main == null) return null;
-
-        ResourceLocation texture = textureOf(type);
-        if (texture == null) return null;
-
-        List<ModelPart> parts = new ArrayList<>();
-        // pecas soltas que acompanham a cabeca, na mesma posicao relativa
-        if (slot == PartSlot.HEAD) {
-            for (String extra : new String[]{"hat", "beak", "red_thing"}) {
-                boolean illager = mobId.endsWith("pillager") || mobId.endsWith("vindicator")
-                        || mobId.endsWith("evoker") || mobId.endsWith("illusioner");
-                if (illager && extra.equals("hat")) continue;
-                ModelPart part = find(root, extra, 0);
-                if (part != null) {
-                    part.setPos(part.x - main.x, part.y - main.y, part.z - main.z);
-                    rotate(part, 0, 0);
-                    parts.add(part);
-                }
-            }
-        }
-        main.setPos(0, 0, 0);
-        rotate(main, 0, 0);
-        parts.add(0, main);
-
-        boolean torso = slot == PartSlot.TORSO;
-        Vector3f[] box = measure(main, torso);
-        if (box == null) return null;
-        float x = box[1].x - box[0].x;
-        float y = box[1].y - box[0].y;
-        float z = box[1].z - box[0].z;
-
-        // membros deitados (aranha) e torsos deitados (cavalo) sao colocados em pe
-        if (torso && z > y * 1.3F) {
-            rotate(main, (float) Math.PI / 2, 0);
-            box = measure(main, true);
-        } else if ((slot.kind == PartKind.ARM || slot.kind == PartKind.LEG)
-                && x > y * 1.5F && x > z) {
-            rotate(main, 0, (float) Math.PI / 2);
-            box = measure(main, false);
-        }
-        if (box == null) return null;
-        return new Piece(parts, texture, overlays(mobId, slot, main, parts), box[0], box[1]);
-    }
-
-    private static List<Overlay> overlays(String mobId, PartSlot slot, ModelPart main, List<ModelPart> parts) {
-        List<Overlay> result = new ArrayList<>();
-        switch (mobId) {
-            case "minecraft:sheep" -> addLayer(result, mobId, "fur", "textures/entity/sheep/sheep_fur.png", slot, main);
-            case "minecraft:stray" -> addLayer(result, mobId, "outer", "textures/entity/skeleton/stray_overlay.png", slot, main);
-            case "minecraft:drowned" -> addLayer(result, mobId, "outer", "textures/entity/zombie/drowned_outer_layer.png", slot, main);
-            case "minecraft:enderman" -> {
-                if (slot.kind == PartKind.HEAD) {
-                    result.add(new Overlay(parts, new ResourceLocation("textures/entity/enderman/enderman_eyes.png"), true));
-                }
-            }
-            case "minecraft:spider", "minecraft:cave_spider" -> {
-                if (slot.kind == PartKind.HEAD) {
-                    result.add(new Overlay(parts, new ResourceLocation("textures/entity/spider_eyes.png"), true));
-                }
-            }
-            default -> {}
-        }
-        return result;
-    }
-
-    /** Usa a mesma parte de um segundo modelo do mob, com a mesma rotacao da parte principal. */
-    private static void addLayer(List<Overlay> result, String mobId, String layer, String texture,
-                                 PartSlot slot, ModelPart main) {
-        ModelPart root = bake(new ResourceLocation(mobId), layer);
-        if (root == null) return;
-        for (String name : names(mobId, slot)) {
-            ModelPart part = find(root, name, 2);
-            if (part == null) continue;
-            part.setPos(0, 0, 0);
-            rotate(part, main.xRot, main.zRot);
-            result.add(new Overlay(List.of(part), new ResourceLocation(texture), false));
-            return;
-        }
-    }
-
-    private static void rotate(ModelPart part, float xRot, float zRot) {
-        part.xRot = xRot;
-        part.yRot = 0;
-        part.zRot = zRot;
-    }
-
-    /** Caixa em pixels que envolve os cubos da parte. No torso, ignora membros pendurados nele. */
-    @Nullable
-    private static Vector3f[] measure(ModelPart part, boolean torso) {
-        Vector3f min = new Vector3f(Float.MAX_VALUE);
-        Vector3f max = new Vector3f(-Float.MAX_VALUE);
-        part.visit(new PoseStack(), (pose, path, index, cube) -> {
-            if (torso && (path.contains("head") || path.contains("arm") || path.contains("leg") || path.contains("wing"))) {
-                return;
-            }
-            for (int corner = 0; corner < 8; corner++) {
-                Vector3f v = new Vector3f(
-                        ((corner & 1) == 0 ? cube.minX : cube.maxX) / 16F,
-                        ((corner & 2) == 0 ? cube.minY : cube.maxY) / 16F,
-                        ((corner & 4) == 0 ? cube.minZ : cube.maxZ) / 16F);
-                pose.pose().transformPosition(v).mul(16F);
-                min.min(v);
-                max.max(v);
-            }
-        });
-        if (min.x > max.x) return null;
-        if (torso) {
-            for (String child : new String[]{"head", "right_arm", "left_arm", "arms", "right_wing", "left_wing"}) {
-                ModelPart found = find(part, child, 0);
-                if (found != null) found.visible = false;
-            }
-        }
-        return new Vector3f[]{min, max};
-    }
-
     @SuppressWarnings({"unchecked", "rawtypes"})
     @Nullable
-    private static ResourceLocation textureOf(EntityType<?> type) {
+    private static Piece build(String mobId, PartSlot slot) {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.level == null) return null;
-        Entity dummy = type.create(minecraft.level);
-        if (dummy == null) return null;
+        ModelPart root = bake(mobId, "main");
+        if (root == null) return null;
+        List<Chain> chains = select(root, mobId, slot);
+        if (chains.isEmpty()) return null;
+
+        Entity entity = MobStats.type(mobId).create(minecraft.level);
+        if (!(entity instanceof LivingEntity dummy)) return null;
         EntityRenderer renderer = minecraft.getEntityRenderDispatcher().getRenderer(dummy);
-        return renderer.getTextureLocation(dummy);
+        ResourceLocation texture = renderer.getTextureLocation(dummy);
+
+        EntityModel<?> model = null;
+        if (renderer instanceof LivingEntityRenderer living) {
+            try {
+                model = (EntityModel<?>) living.getModel().getClass().getConstructor(ModelPart.class).newInstance(root);
+            } catch (ReflectiveOperationException | RuntimeException e) {
+                model = null;
+            }
+        }
+        Piece piece = new Piece(mobId, root, model, dummy, texture, chains);
+
+        if (slot == PartSlot.TORSO) {
+            for (String child : new String[]{"head", "head_parts", "right_arm", "left_arm"}) {
+                List<ModelPart> found = find(chains.get(0).last(), child, 0, new ArrayList<>());
+                if (found != null) piece.hidden.add(found.get(0));
+            }
+        }
+        addExtras(piece, mobId, slot);
+
+        piece.animate(0, 0, 0, 0, 0, 0, false);
+        if (!measure(piece, slot == PartSlot.TORSO)) return null;
+        return piece;
     }
 
-    /** Chamado quando os recursos sao recarregados (F3+T). */
+    private static void addExtras(Piece piece, String mobId, PartSlot slot) {
+        switch (mobId) {
+            case "minecraft:sheep" -> addExtra(piece, mobId, slot, "fur", "textures/entity/sheep/sheep_fur.png");
+            case "minecraft:stray" -> addExtra(piece, mobId, slot, "outer", "textures/entity/skeleton/stray_overlay.png");
+            case "minecraft:drowned" ->
+                    addExtra(piece, mobId, slot, "outer", "textures/entity/zombie/drowned_outer_layer.png");
+            default -> {}
+        }
+        if (slot != PartSlot.HEAD) return;
+        String eyes = switch (mobId) {
+            case "minecraft:spider", "minecraft:cave_spider" -> "textures/entity/spider_eyes.png";
+            case "minecraft:enderman" -> "textures/entity/enderman/enderman_eyes.png";
+            default -> null;
+        };
+        if (eyes != null) piece.extras.add(new Extra(piece.chains, new ResourceLocation(eyes), true));
+    }
+
+    private static void addExtra(Piece piece, String mobId, PartSlot slot, String layer, String texture) {
+        ModelPart root = bake(mobId, layer);
+        if (root == null) return;
+        List<Chain> chains = select(root, mobId, slot);
+        if (!chains.isEmpty()) piece.extras.add(new Extra(chains, new ResourceLocation(texture), false));
+    }
+
+    /** Caixa em pixels que envolve a parte. No torso, ignora membros pendurados nele. */
+    private static boolean measure(Piece piece, boolean torso) {
+        Vector3f min = new Vector3f(Float.MAX_VALUE);
+        Vector3f max = new Vector3f(-Float.MAX_VALUE);
+        for (Chain chain : piece.chains) {
+            PoseStack stack = new PoseStack();
+            chain.apply(stack);
+            chain.last().visit(stack, (pose, path, index, cube) -> {
+                if (torso && (path.contains("head") || path.contains("right_arm") || path.contains("left_arm"))) return;
+                for (int corner = 0; corner < 8; corner++) {
+                    Vector3f v = new Vector3f(
+                            ((corner & 1) == 0 ? cube.minX : cube.maxX) / 16F,
+                            ((corner & 2) == 0 ? cube.minY : cube.maxY) / 16F,
+                            ((corner & 4) == 0 ? cube.minZ : cube.maxZ) / 16F);
+                    pose.pose().transformPosition(v).mul(16F);
+                    min.min(v);
+                    max.max(v);
+                }
+            });
+        }
+        piece.min = min;
+        piece.max = max;
+        return min.x <= max.x;
+    }
+
+    /** Chamado quando os recursos sao recarregados ou o mundo muda. */
     public static void clear() {
-        CACHE.clear();
+        PIECES.clear();
+        RIGS.clear();
     }
 
     private PartLibrary() {}

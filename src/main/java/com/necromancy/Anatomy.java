@@ -17,24 +17,21 @@ public final class Anatomy {
     private static final Map<String, Set<PartKind>> MOBS = new LinkedHashMap<>();
 
     static {
-        add("HTAL",
-                // mortos-vivos e humanoides
-                "zombie", "husk", "drowned", "zombie_villager", "giant",
+        // humanoides com bracos de verdade
+        add("HTAL", "zombie", "husk", "drowned", "zombie_villager", "giant",
                 "skeleton", "stray", "wither_skeleton", "enderman",
                 "piglin", "piglin_brute", "zombified_piglin",
-                "villager", "wandering_trader", "witch",
                 "pillager", "vindicator", "evoker", "illusioner",
-                "iron_golem", "warden", "creeper",
-                // animais
-                "pig", "cow", "mooshroom", "sheep", "chicken", "rabbit",
+                "iron_golem", "warden", "chicken", "parrot", "frog");
+        // sem bracos, como no jogo
+        add("HTL", "villager", "wandering_trader", "witch", "creeper",
+                "pig", "cow", "mooshroom", "sheep", "rabbit",
                 "wolf", "cat", "ocelot", "fox", "polar_bear", "panda", "goat",
                 "horse", "donkey", "mule", "skeleton_horse", "zombie_horse",
                 "llama", "trader_llama", "camel", "sniffer",
-                "hoglin", "zoglin", "ravager", "turtle", "frog", "parrot",
-                "spider", "cave_spider");
+                "hoglin", "zoglin", "ravager", "turtle", "spider", "cave_spider");
         add("HTA", "snow_golem", "allay", "vex");
-        add("HTAL", "squid", "glow_squid");
-        add("TL", "strider");
+        add("TL", "strider", "squid", "glow_squid");
         add("HT", "dolphin", "bee", "axolotl", "phantom");
         add("H", "blaze", "ghast", "guardian", "elder_guardian", "shulker");
         add("T", "slime", "magma_cube");

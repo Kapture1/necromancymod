@@ -2,17 +2,18 @@
   "item.necromancy.head": "%s Head",
   "item.necromancy.torso": "%s Torso",
   "item.necromancy.arm": "%s Arm",
-  "item.necromancy.leg": "%s Leg",
+  "item.necromancy.leg": "%s Legs",
   "item.necromancy.blood_flask": "Blood Flask",
   "block.necromancy.altar": "Necromancy Altar",
   "entity.necromancy.minion": "Minion",
   "itemGroup.necromancy": "Necromancy",
   "button.necromancy.reanimate": "Reanimate",
-  "message.necromancy.missing": "Missing body parts or blood",
+  "message.necromancy.missing": "Missing head, torso, legs or blood",
   "message.necromancy.limit": "You already have the maximum number of minions",
   "message.necromancy.blocked": "Clear the space above the altar",
   "tooltip.necromancy.head": "Sets the special ability",
   "tooltip.necromancy.torso": "Max health: %s",
   "tooltip.necromancy.arm": "Damage: +%s",
-  "tooltip.necromancy.leg": "Speed: %s"
+  "tooltip.necromancy.leg": "Speed: %s",
+  "gui.necromancy.name": "Name"
 }

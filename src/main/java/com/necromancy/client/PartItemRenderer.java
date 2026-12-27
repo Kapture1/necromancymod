@@ -29,14 +29,17 @@ public class PartItemRenderer extends BlockEntityWithoutLevelRenderer {
             case HEAD -> PartSlot.HEAD;
             case TORSO -> PartSlot.TORSO;
             case ARM -> PartSlot.RIGHT_ARM;
-            case LEG -> PartSlot.RIGHT_LEG;
+            case LEG -> PartSlot.LEGS;
         };
         PartLibrary.Piece piece = PartLibrary.get(BodyPartItem.mobOf(stack), slot);
         if (piece == null) return;
+        // patas na pose do mob (a aranha precisa); o resto em repouso
+        if (slot == PartSlot.LEGS) piece.animate(0, 0, 0, 0, 0, 0, false);
+        else piece.rest();
 
-        // visao de 3/4; bracos e pernas na diagonal para aproveitar o slot
+        // visao de 3/4; bracos na diagonal para aproveitar o slot
         Quaternionf view = Axis.XP.rotationDegrees(20).mul(Axis.YP.rotationDegrees(30));
-        if (item.kind() == PartKind.ARM || item.kind() == PartKind.LEG) {
+        if (item.kind() == PartKind.ARM) {
             view = Axis.ZP.rotationDegrees(-40).mul(view);
         }
 

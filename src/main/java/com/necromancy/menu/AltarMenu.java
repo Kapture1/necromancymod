@@ -15,9 +15,9 @@ import net.minecraftforge.items.ItemStackHandler;
 import net.minecraftforge.items.SlotItemHandler;
 
 public class AltarMenu extends AbstractContainerMenu {
-    /** Posicoes na tela: cabeca, torso, braco dir., braco esq., perna dir., perna esq., sangue. */
+    /** Posicoes na tela: cabeca, torso, braco dir., braco esq., pernas, sangue. */
     public static final int[][] ALTAR_SLOTS = {
-            {62, 18}, {62, 40}, {40, 40}, {84, 40}, {51, 62}, {73, 62}, {128, 26}
+            {44, 18}, {44, 40}, {22, 40}, {66, 40}, {44, 62}, {90, 40}
     };
 
     private final ContainerLevelAccess access;
@@ -40,13 +40,8 @@ public class AltarMenu extends AbstractContainerMenu {
         for (int col = 0; col < 9; col++) addSlot(new Slot(inventory, col, 8 + col * 18, 150));
     }
 
-    @Override
-    public boolean clickMenuButton(Player player, int button) {
-        if (button == 0 && altar != null && player instanceof ServerPlayer serverPlayer) {
-            altar.reanimate(serverPlayer);
-            return true;
-        }
-        return false;
+    public void reanimate(ServerPlayer player, String name) {
+        if (altar != null && stillValid(player)) altar.reanimate(player, name);
     }
 
     @Override

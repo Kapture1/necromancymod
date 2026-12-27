@@ -2,11 +2,13 @@ package com.necromancy.block;
 
 import com.necromancy.Config;
 import com.necromancy.ModRegistry;
+import com.necromancy.PartKind;
 import com.necromancy.PartSlot;
 import com.necromancy.entity.MinionEntity;
 import com.necromancy.item.BodyPartItem;
 import com.necromancy.menu.AltarMenu;
 import javax.annotation.Nullable;
+import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
@@ -25,7 +27,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.items.ItemStackHandler;
 
 public class AltarBlockEntity extends BlockEntity implements MenuProvider {
-    /** Slots 0 a 5 seguem PartSlot; o slot 6 e o sangue. */
+    /** Slots 0 a 4 seguem PartSlot; o slot 5 e o sangue. Os bracos sao opcionais. */
     public static final int BLOOD_SLOT = PartSlot.values().length;
 
     public final ItemStackHandler items = new ItemStackHandler(BLOOD_SLOT + 1) {
@@ -45,10 +47,11 @@ public class AltarBlockEntity extends BlockEntity implements MenuProvider {
         super(ModRegistry.ALTAR_ENTITY.get(), pos, state);
     }
 
-    public void reanimate(ServerPlayer player) {
+    public void reanimate(ServerPlayer player, String name) {
         if (!(level instanceof ServerLevel serverLevel)) return;
         for (int i = 0; i <= BLOOD_SLOT; i++) {
-            if (items.getStackInSlot(i).isEmpty()) {
+            boolean arm = i < BLOOD_SLOT && PartSlot.values()[i].kind == PartKind.ARM;
+            if (!arm && items.getStackInSlot(i).isEmpty()) {
                 player.displayClientMessage(Component.translatable("message.necromancy.missing"), true);
                 return;
             }
@@ -67,12 +70,18 @@ public class AltarBlockEntity extends BlockEntity implements MenuProvider {
             return;
         }
         for (PartSlot slot : PartSlot.values()) {
-            minion.setPart(slot, BodyPartItem.mobOf(items.getStackInSlot(slot.ordinal())));
+            ItemStack part = items.getStackInSlot(slot.ordinal());
+            minion.setPart(slot, part.isEmpty() ? "" : BodyPartItem.mobOf(part));
         }
         minion.applyPartStats();
         minion.setHealth(minion.getMaxHealth());
         minion.tame(player);
         minion.setPersistenceRequired();
+        String clean = SharedConstants.filterText(name).trim();
+        if (!clean.isEmpty()) {
+            minion.setCustomName(Component.literal(clean.substring(0, Math.min(clean.length(), 32))));
+            minion.setCustomNameVisible(true);
+        }
         serverLevel.addFreshEntity(minion);
 
         for (int i = 0; i <= BLOOD_SLOT; i++) items.extractItem(i, 1, false);
@@ -89,7 +98,13 @@ public class AltarBlockEntity extends BlockEntity implements MenuProvider {
     @Override
     public void load(CompoundTag tag) {
         super.load(tag);
-        items.deserializeNBT(tag.getCompound("Items"));
+        ItemStackHandler saved = new ItemStackHandler();
+        saved.deserializeNBT(tag.getCompound("Items"));
+        boolean old = saved.getSlots() == 7; // formato da 0.1.0, com duas pernas
+        for (int i = 0; i <= BLOOD_SLOT; i++) {
+            int from = old && i == BLOOD_SLOT ? 6 : i;
+            items.setStackInSlot(i, from < saved.getSlots() ? saved.getStackInSlot(from) : ItemStack.EMPTY);
+        }
     }
 
     @Override

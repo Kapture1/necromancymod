@@ -2,17 +2,18 @@
   "item.necromancy.head": "Cabeça de %s",
   "item.necromancy.torso": "Torso de %s",
   "item.necromancy.arm": "Braço de %s",
-  "item.necromancy.leg": "Perna de %s",
+  "item.necromancy.leg": "Pernas de %s",
   "item.necromancy.blood_flask": "Frasco de Sangue",
   "block.necromancy.altar": "Altar de Necromancia",
   "entity.necromancy.minion": "Lacaio",
   "itemGroup.necromancy": "Necromancy",
   "button.necromancy.reanimate": "Reanimar",
-  "message.necromancy.missing": "Faltam partes ou sangue",
+  "message.necromancy.missing": "Faltam cabeça, torso, pernas ou sangue",
   "message.necromancy.limit": "Você já tem o máximo de lacaios",
   "message.necromancy.blocked": "Libere o espaço acima do altar",
   "tooltip.necromancy.head": "Define a habilidade especial",
   "tooltip.necromancy.torso": "Vida máxima: %s",
   "tooltip.necromancy.arm": "Dano: +%s",
-  "tooltip.necromancy.leg": "Velocidade: %s"
+  "tooltip.necromancy.leg": "Velocidade: %s",
+  "gui.necromancy.name": "Nome"
 }

@@ -14,6 +14,7 @@ public class Necromancy {
     public Necromancy() {
         IEventBus modBus = FMLJavaModLoadingContext.get().getModEventBus();
         ModRegistry.register(modBus);
+        Network.register();
         modBus.addListener(ModRegistry::onAttributes);
         MinecraftForge.EVENT_BUS.register(new CommonEvents());
         ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, Config.SPEC);
