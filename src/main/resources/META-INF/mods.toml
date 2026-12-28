@@ -4,7 +4,7 @@ license="All Rights Reserved"
 
 [[mods]]
 modId="necromancy"
-version="0.4.1"
+version="0.4.2"
 displayName="Necromancy"
 description='''Colete partes e sangue, monte lacaios no altar.'''
 

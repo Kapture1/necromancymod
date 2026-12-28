@@ -3,6 +3,7 @@ package com.necromancy.client;
 import com.necromancy.ModRegistry;
 import com.necromancy.Necromancy;
 import net.minecraft.client.gui.screens.MenuScreens;
+import net.minecraft.client.renderer.entity.VexRenderer;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.EntityRenderersEvent;
 import net.minecraftforge.client.event.RegisterColorHandlersEvent;
@@ -23,6 +24,7 @@ public final class ClientSetup {
     @SubscribeEvent
     public static void onRenderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerEntityRenderer(ModRegistry.MINION.get(), MinionRenderer::new);
+        event.registerEntityRenderer(ModRegistry.MINION_VEX.get(), VexRenderer::new);
     }
 
     @SubscribeEvent

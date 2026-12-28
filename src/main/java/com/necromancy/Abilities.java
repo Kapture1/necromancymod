@@ -35,11 +35,12 @@ public final class Abilities {
                 case "husk" -> "hunger";
                 case "creeper" -> "explosion";
                 case "warden" -> "sonic_boom";
+                case "witch" -> "healing";
                 default -> null;
             };
-            case TORSO -> MobStats.type(mob).fireImmune() ? "fireproof" : swimmer(mob) ? "water" : null;
-            case ARM -> mob.equals("minecraft:iron_golem") ? "launch" : null;
-            case LEG -> climber(mob) ? "climb" : glider(mob) ? "glide" : jumper(mob) ? "jump" : mount(mob) ? "mount" : null;
+            case TORSO -> mob.equals("minecraft:witch") ? "healing" : MobStats.type(mob).fireImmune() ? "fireproof" : swimmer(mob) ? "water" : null;
+            case ARM -> mob.equals("minecraft:iron_golem") ? "launch" : mob.equals("minecraft:evoker") ? "vex" : null;
+            case LEG -> mob.equals("minecraft:witch") ? "healing" : climber(mob) ? "climb" : glider(mob) ? "glide" : jumper(mob) ? "jump" : mount(mob) ? "mount" : null;
         };
     }
 

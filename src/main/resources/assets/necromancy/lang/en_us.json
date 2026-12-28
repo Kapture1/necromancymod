@@ -58,5 +58,8 @@
   "ability.necromancy.sonic_boom": "Ranged sonic attack",
   "ability.necromancy.launch": "Launches enemies upward",
   "ability.necromancy.jump": "High jump and leap attack",
-  "ability.necromancy.mount": "Rideable (needs a saddle)"
+  "ability.necromancy.mount": "Rideable (needs a saddle)",
+  "entity.necromancy.minion_vex": "Allied Vex",
+  "ability.necromancy.healing": "Throws a healing potion at you when you are hurt",
+  "ability.necromancy.vex": "Summons allied vexes in combat"
 }

@@ -3,6 +3,8 @@ package com.necromancy;
 import com.necromancy.block.AltarBlock;
 import com.necromancy.block.AltarBlockEntity;
 import com.necromancy.entity.MinionEntity;
+import com.necromancy.entity.MinionVex;
+import net.minecraft.world.entity.monster.Vex;
 import com.necromancy.item.BodyPartItem;
 import com.necromancy.menu.AltarMenu;
 import com.necromancy.menu.MinionMenu;
@@ -79,6 +81,10 @@ public final class ModRegistry {
             () -> EntityType.Builder.of(MinionEntity::new, MobCategory.CREATURE)
                     .sized(0.6F, 1.95F).clientTrackingRange(10).build("minion"));
 
+    public static final RegistryObject<EntityType<MinionVex>> MINION_VEX = ENTITIES.register("minion_vex",
+            () -> EntityType.Builder.<MinionVex>of(MinionVex::new, MobCategory.MONSTER)
+                    .sized(0.4F, 0.8F).fireImmune().clientTrackingRange(8).build("minion_vex"));
+
     public static final RegistryObject<CreativeModeTab> TAB = TABS.register("main", () -> CreativeModeTab.builder()
             .title(Component.translatable("itemGroup.necromancy"))
             .icon(() -> new ItemStack(ALTAR_ITEM.get()))
@@ -105,6 +111,7 @@ public final class ModRegistry {
 
     static void onAttributes(EntityAttributeCreationEvent event) {
         event.put(MINION.get(), MinionEntity.createAttributes().build());
+        event.put(MINION_VEX.get(), Vex.createAttributes().build());
     }
 
     private ModRegistry() {}

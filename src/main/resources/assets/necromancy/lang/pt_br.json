@@ -58,5 +58,8 @@
   "ability.necromancy.sonic_boom": "Ataque sônico à distância",
   "ability.necromancy.launch": "Joga o inimigo para cima",
   "ability.necromancy.jump": "Salta alto e sobre o inimigo",
-  "ability.necromancy.mount": "Montaria (precisa de sela)"
+  "ability.necromancy.mount": "Montaria (precisa de sela)",
+  "entity.necromancy.minion_vex": "Vex Aliado",
+  "ability.necromancy.healing": "Joga poção de cura em você quando toma dano",
+  "ability.necromancy.vex": "Chama vex aliados em combate"
 }

@@ -1,6 +1,7 @@
 package com.necromancy.entity;
 
 import com.necromancy.Abilities;
+import com.necromancy.Config;
 import com.necromancy.MinionMode;
 import com.necromancy.MobStats;
 import com.necromancy.ModRegistry;
@@ -33,6 +34,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.TamableAnimal;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -71,6 +73,8 @@ public class MinionEntity extends TamableAnimal {
 
     private int abilityCooldown;
     private int leapCooldown;
+    private int potionCooldown;
+    private int vexCooldown;
     private int souls;
     private boolean fireproof;
     private BlockPos guardPos = BlockPos.ZERO;
@@ -248,14 +252,22 @@ public class MinionEntity extends TamableAnimal {
         return other instanceof TamableAnimal pet && getOwnerUUID() != null && getOwnerUUID().equals(pet.getOwnerUUID());
     }
 
+    /** Pets do mesmo dono e os vex chamados por eles. */
+    public boolean isAlly(LivingEntity other) {
+        if (other instanceof MinionVex vex && vex.getOwner() instanceof MinionEntity master) {
+            return getOwnerUUID() != null && getOwnerUUID().equals(master.getOwnerUUID());
+        }
+        return isSibling(other);
+    }
+
     @Override
     public boolean canAttack(LivingEntity target) {
-        return !isSibling(target) && super.canAttack(target);
+        return !isAlly(target) && super.canAttack(target);
     }
 
     @Override
     public boolean wantsToAttack(LivingEntity target, LivingEntity owner) {
-        if (target == owner || isSibling(target)) return false;
+        if (target == owner || isAlly(target)) return false;
         return !(target instanceof Player other && owner instanceof Player self && !self.canHarmPlayer(other));
     }
 
@@ -345,6 +357,7 @@ public class MinionEntity extends TamableAnimal {
     protected void dropCustomDeathLoot(DamageSource source, int looting, boolean recentlyHit) {
         super.dropCustomDeathLoot(source, looting, recentlyHit);
         if (!saddle.isEmpty()) spawnAtLocation(saddle);
+        dropUsedPart();
     }
 
     // ---------------- montaria ----------------
@@ -388,11 +401,70 @@ public class MinionEntity extends TamableAnimal {
 
         if (abilityCooldown > 0) abilityCooldown--;
         if (leapCooldown > 0) leapCooldown--;
+        if (potionCooldown > 0) potionCooldown--;
+        if (vexCooldown > 0) vexCooldown--;
+        healOwner();
+
         LivingEntity target = getTarget();
         if (target == null || !target.isAlive() || isOrderedToSit() || isVehicle()) return;
+        if (vexCooldown == 0 && hasPart("minecraft:evoker", PartSlot.RIGHT_ARM, PartSlot.LEFT_ARM)) summonVex(target);
 
         if (leapCooldown == 0 && onGround() && Abilities.jumper(getPart(PartSlot.LEGS))) leap(target);
         if (abilityCooldown == 0) useHeadAbility(target);
+    }
+
+    private boolean hasPart(String mob, PartSlot... slots) {
+        for (PartSlot slot : slots) {
+            if (getPart(slot).equals(mob)) return true;
+        }
+        return false;
+    }
+
+    /** Partes de bruxa: pocao de cura no dono quando ele toma dano. So cura o dono. */
+    private void healOwner() {
+        if (potionCooldown > 0 || !hasPart("minecraft:witch", PartSlot.values())) return;
+        LivingEntity owner = getOwner();
+        if (owner == null || owner.hurtTime <= 0 || owner.getHealth() >= owner.getMaxHealth()) return;
+        if (distanceToSqr(owner) > 256 || !hasLineOfSight(owner)) return;
+        swing(InteractionHand.MAIN_HAND);
+        playSound(SoundEvents.WITCH_THROW, 1.0F, 1.0F);
+        level().levelEvent(2002, owner.blockPosition(), 0xF82423); // frasco quebrando
+        owner.heal(4.0F);
+        potionCooldown = 160;
+    }
+
+    /** Braco de evoker: ate 2 vex aliados por vez, que somem depois de um tempo. */
+    private void summonVex(LivingEntity target) {
+        if (distanceToSqr(target) > 400) return;
+        ServerLevel server = (ServerLevel) level();
+        if (!server.getEntitiesOfClass(MinionVex.class, getBoundingBox().inflate(24), vex -> vex.getOwner() == this)
+                .isEmpty()) return;
+        for (int i = 0; i < 2; i++) {
+            MinionVex vex = ModRegistry.MINION_VEX.get().create(server);
+            if (vex == null) return;
+            BlockPos pos = blockPosition().offset(random.nextInt(3) - 1, 1, random.nextInt(3) - 1);
+            vex.moveTo(pos, 0.0F, 0.0F);
+            vex.finalizeSpawn(server, server.getCurrentDifficultyAt(pos), MobSpawnType.MOB_SUMMONED, null, null);
+            vex.setOwner(this);
+            vex.setBoundOrigin(pos);
+            vex.setLimitedLife(20 * 20);
+            vex.setTarget(target);
+            server.addFreshEntity(vex);
+        }
+        playSound(SoundEvents.EVOKER_CAST_SPELL, 1.0F, 1.0F);
+        vexCooldown = 20 * 30;
+    }
+
+    /** Ao morrer, chance de devolver uma das partes usadas. */
+    private void dropUsedPart() {
+        if (random.nextDouble() >= Config.MINION_PART_CHANCE.get()) return;
+        List<PartSlot> used = new ArrayList<>();
+        for (PartSlot slot : PartSlot.values()) {
+            if (!getPart(slot).isEmpty()) used.add(slot);
+        }
+        if (used.isEmpty()) return;
+        PartSlot slot = used.get(random.nextInt(used.size()));
+        spawnAtLocation(ModRegistry.PARTS.get(slot.kind).get().of(MobStats.type(getPart(slot))));
     }
 
     private void leap(LivingEntity target) {
@@ -456,7 +528,7 @@ public class MinionEntity extends TamableAnimal {
     /** Explosao que so fere o alvo e outros monstros: nao quebra blocos nem atinge o dono. */
     private void explode(LivingEntity target) {
         for (LivingEntity other : level().getEntitiesOfClass(LivingEntity.class, getBoundingBox().inflate(3.0))) {
-            if (other == this || (other != target && !(other instanceof Enemy)) || isSibling(other)) continue;
+            if (other == this || (other != target && !(other instanceof Enemy)) || isAlly(other)) continue;
             other.hurt(damageSources().explosion(this, this), 12.0F);
             other.knockback(1.0, getX() - other.getX(), getZ() - other.getZ());
         }

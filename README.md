@@ -1,6 +1,6 @@
 # Necromancy (Minecraft 1.20.1, Forge 47.4.0)
 
-Versao 0.4.1. Os icones das partes mostram a propria parte do mob em 3D.
+Versao 0.4.2. Os icones das partes mostram a propria parte do mob em 3D.
 
 ## Gerar o .jar
 
@@ -26,7 +26,9 @@ Se der erro, copie a mensagem (a primeira linha com `error:`) e mande de volta.
 - As pernas sao um item so, com todas as patas do mob.
 - Lacaio: mao vazia alterna Seguir/Parado (ou monta, se tiver sela); Shift + mao vazia abre a tela; carne podre cura.
 - Item na mao do jogador: entrega arma, armadura ou sela. A armadura protege mas ainda nao aparece.
-- Cajado (frasco de sangue + 2 ossos, na vertical): chama os lacaios e muda modos.
+- Cajado (caveira ou Cabeca de Esqueleto + 2 gravetos, na vertical): chama os lacaios e muda modos.
+- Qualquer parte de bruxa: cura o dono quando ele toma dano. Braco de evoker: chama 2 vex aliados.
+- Lacaio morto: 10% de chance de soltar uma das partes usadas.
 - Foice de Almas (3 ferros e 2 gravetos, formato de picareta torta): matar pode soltar almas (25%).
 - Almas no altar: por alma, +1 vida, dano, armadura, dureza e visao; +1% velocidade e resistencia; +0,1 empurrao.
 - Atributos: sao os do mob de origem. Vale o braco mais forte. A velocidade vai de 0,1 a 0,35.

@@ -1,16 +1,25 @@
 {
   "type": "minecraft:crafting_shaped",
   "pattern": [
-    "F",
-    "B",
-    "B"
+    "H",
+    "S",
+    "S"
   ],
   "key": {
-    "F": {
-      "item": "necromancy:blood_flask"
-    },
-    "B": {
-      "item": "minecraft:bone"
+    "H": [
+      {
+        "item": "minecraft:skeleton_skull"
+      },
+      {
+        "type": "forge:partial_nbt",
+        "item": "necromancy:head",
+        "nbt": {
+          "Mob": "minecraft:skeleton"
+        }
+      }
+    ],
+    "S": {
+      "item": "minecraft:stick"
     }
   },
   "result": {
