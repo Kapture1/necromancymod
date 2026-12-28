@@ -1,7 +1,19 @@
 {
   "variants": {
-    "": {
+    "facing=north": {
       "model": "necromancy:block/altar"
+    },
+    "facing=east": {
+      "model": "necromancy:block/altar",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "necromancy:block/altar",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "necromancy:block/altar",
+      "y": 270
     }
   }
 }

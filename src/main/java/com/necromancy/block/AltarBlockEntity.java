@@ -67,7 +67,7 @@ public class AltarBlockEntity extends BlockEntity implements MenuProvider {
         MinionEntity minion = ModRegistry.MINION.get().create(serverLevel);
         if (minion == null) return;
         BlockPos pos = getBlockPos();
-        minion.moveTo(pos.getX() + 0.5, pos.getY() + 1.0, pos.getZ() + 0.5, player.getYRot() + 180.0F, 0.0F);
+        minion.moveTo(pos.getX() + 0.5, pos.getY() + 0.85, pos.getZ() + 0.5, player.getYRot() + 180.0F, 0.0F);
         if (!serverLevel.noCollision(minion)) {
             player.displayClientMessage(Component.translatable("message.necromancy.blocked"), true);
             return;

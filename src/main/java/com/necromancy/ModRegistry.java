@@ -61,7 +61,7 @@ public final class ModRegistry {
 
     public static final RegistryObject<Block> ALTAR = BLOCKS.register("altar", () -> new AltarBlock(
             BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_BLACK).strength(2.5F, 6.0F)
-                    .sound(SoundType.STONE).requiresCorrectToolForDrops()));
+                    .sound(SoundType.STONE).requiresCorrectToolForDrops().noOcclusion().lightLevel(state -> 9)));
 
     public static final RegistryObject<Item> ALTAR_ITEM =
             ITEMS.register("altar", () -> new BlockItem(ALTAR.get(), new Item.Properties()));

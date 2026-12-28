@@ -1,6 +1,6 @@
 # Necromancy (Minecraft 1.20.1, Forge 47.4.0)
 
-Versao 0.4.0. Os icones das partes mostram a propria parte do mob em 3D.
+Versao 0.4.1. Os icones das partes mostram a propria parte do mob em 3D.
 
 ## Gerar o .jar
 
