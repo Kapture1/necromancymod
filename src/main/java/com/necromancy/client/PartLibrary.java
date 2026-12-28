@@ -5,6 +5,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.necromancy.MobStats;
 import com.necromancy.PartSlot;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -22,6 +23,7 @@ import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
@@ -29,7 +31,7 @@ import org.joml.Vector3f;
  * para que fiquem na mesma posicao e com o mesmo movimento do original.
  */
 public final class PartLibrary {
-    private static final Map<String, Piece> PIECES = new HashMap<>();
+    private static final Map<PartSlot, Map<String, Piece>> PIECES = new EnumMap<>(PartSlot.class);
     private static final Map<String, Rig> RIGS = new HashMap<>();
     private static final String[] CONTAINERS = {"root", "bone", "body", "upper_body", "neck"};
     private static final String[] LEG_NAMES = {
@@ -63,11 +65,16 @@ public final class PartLibrary {
     public record Rig(Vector3f hip, Vector3f neck, Vector3f rightShoulder, Vector3f leftShoulder, boolean upright) {}
 
     /** Camada extra: la da ovelha, roupa do stray, olhos da aranha. */
-    private record Extra(List<Chain> chains, ResourceLocation texture, boolean glowing) {}
+    private record Extra(List<Chain> chains, ResourceLocation texture, boolean glowing, int[] sources) {}
+
+    /** Como enquadrar a parte num slot de inventario; calculado uma vez. */
+    record IconView(Quaternionf rotation, float scale, Vector3f center) {}
 
     public static final class Piece {
         private final String mobId;
         private final ModelPart root;
+        private final ModelPart[] allParts;
+        IconView icon;
         @Nullable private final EntityModel<?> model;
         private final LivingEntity dummy;
         private final ResourceLocation texture;
@@ -81,6 +88,7 @@ public final class PartLibrary {
                       ResourceLocation texture, List<Chain> chains) {
             this.mobId = mobId;
             this.root = root;
+            this.allParts = root.getAllParts().toArray(ModelPart[]::new);
             this.model = model;
             this.dummy = dummy;
             this.texture = texture;
@@ -97,14 +105,18 @@ public final class PartLibrary {
 
         /** Volta para a pose de fabrica do modelo. */
         public void rest() {
-            root.getAllParts().forEach(ModelPart::resetPose);
+            resetPose();
             show();
+        }
+
+        private void resetPose() {
+            for (ModelPart part : allParts) part.resetPose();
         }
 
         @SuppressWarnings({"unchecked", "rawtypes"})
         public void animate(float limbSwing, float limbSwingAmount, float age, float headYaw, float headPitch,
                             float attack, boolean riding) {
-            root.getAllParts().forEach(ModelPart::resetPose);
+            resetPose();
             if (model != null) {
                 EntityModel raw = model;
                 raw.young = false;
@@ -116,7 +128,7 @@ public final class PartLibrary {
                             headYaw, headPitch);
                 } catch (RuntimeException e) {
                     // modelo que exige algo que o boneco nao tem: fica parado
-                    root.getAllParts().forEach(ModelPart::resetPose);
+                    resetPose();
                 }
             }
             show();
@@ -152,26 +164,23 @@ public final class PartLibrary {
         }
 
         public void render(PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
-            draw(chains, chains, pose, buffers.getBuffer(RenderType.entityCutoutNoCull(texture)), light, overlay);
+            draw(chains, pose, buffers.getBuffer(RenderType.entityCutoutNoCull(texture)), light, overlay);
             for (Extra extra : extras) {
+                // a camada extra copia a pose da peca principal
+                for (int i = 0; i < extra.sources().length; i++) {
+                    if (extra.sources()[i] < 0) continue;
+                    List<ModelPart> from = chains.get(extra.sources()[i]).parts();
+                    List<ModelPart> to = extra.chains().get(i).parts();
+                    for (int j = 0; j < to.size(); j++) to.get(j).copyFrom(from.get(j));
+                }
                 RenderType type = extra.glowing() ? RenderType.eyes(extra.texture())
                         : RenderType.entityCutoutNoCull(extra.texture());
-                draw(extra.chains(), chains, pose, buffers.getBuffer(type), extra.glowing() ? 0xF000F0 : light, overlay);
+                draw(extra.chains(), pose, buffers.getBuffer(type), extra.glowing() ? 0xF000F0 : light, overlay);
             }
         }
 
-        private static void draw(List<Chain> drawn, List<Chain> posed, PoseStack pose, VertexConsumer buffer,
-                                 int light, int overlay) {
+        private static void draw(List<Chain> drawn, PoseStack pose, VertexConsumer buffer, int light, int overlay) {
             for (Chain chain : drawn) {
-                if (drawn != posed) {
-                    for (Chain source : posed) {
-                        if (source.path().equals(chain.path())) {
-                            for (int i = 0; i < chain.parts().size(); i++) {
-                                chain.parts().get(i).copyFrom(source.parts().get(i));
-                            }
-                        }
-                    }
-                }
                 pose.pushPose();
                 chain.apply(pose);
                 chain.last().render(pose, buffer, light, overlay);
@@ -184,15 +193,15 @@ public final class PartLibrary {
     @Nullable
     public static Piece get(String mobId, PartSlot slot) {
         if (mobId.isEmpty()) return null;
-        String key = mobId + "#" + slot;
-        Piece piece = PIECES.get(key);
+        Map<String, Piece> cache = PIECES.computeIfAbsent(slot, key -> new HashMap<>());
+        Piece piece = cache.get(mobId);
         if (piece != null && piece.dummy.level() != Minecraft.getInstance().level) {
             clear();
-            piece = null;
+            return get(mobId, slot);
         }
-        if (piece == null && !PIECES.containsKey(key)) {
+        if (piece == null && !cache.containsKey(mobId)) {
             piece = build(mobId, slot);
-            if (Minecraft.getInstance().level != null) PIECES.put(key, piece);
+            if (Minecraft.getInstance().level != null) cache.put(mobId, piece);
         }
         return piece;
     }
@@ -374,14 +383,22 @@ public final class PartLibrary {
             case "minecraft:enderman" -> "textures/entity/enderman/enderman_eyes.png";
             default -> null;
         };
-        if (eyes != null) piece.extras.add(new Extra(piece.chains, new ResourceLocation(eyes), true));
+        if (eyes != null) piece.extras.add(new Extra(piece.chains, new ResourceLocation(eyes), true, new int[0]));
     }
 
     private static void addExtra(Piece piece, String mobId, PartSlot slot, String layer, String texture) {
         ModelPart root = bake(mobId, layer);
         if (root == null) return;
         List<Chain> chains = select(root, mobId, slot);
-        if (!chains.isEmpty()) piece.extras.add(new Extra(chains, new ResourceLocation(texture), false));
+        if (chains.isEmpty()) return;
+        int[] sources = new int[chains.size()];
+        for (int i = 0; i < sources.length; i++) {
+            sources[i] = -1;
+            for (int j = 0; j < piece.chains.size(); j++) {
+                if (piece.chains.get(j).path().equals(chains.get(i).path())) sources[i] = j;
+            }
+        }
+        piece.extras.add(new Extra(chains, new ResourceLocation(texture), false, sources));
     }
 
     /** Caixa em pixels que envolve a parte. No torso, ignora membros pendurados nele. */

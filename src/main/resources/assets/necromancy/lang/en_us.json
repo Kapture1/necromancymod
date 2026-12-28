@@ -61,5 +61,15 @@
   "ability.necromancy.mount": "Rideable (needs a saddle)",
   "entity.necromancy.minion_vex": "Allied Vex",
   "ability.necromancy.healing": "Throws a healing potion at you when you are hurt",
-  "ability.necromancy.vex": "Summons allied vexes in combat"
+  "ability.necromancy.vex": "Summons allied vexes in combat",
+  "item.necromancy.grimoire": "Grimoire",
+  "tooltip.necromancy.grimoire": "Records the parts you have found",
+  "message.necromancy.discovered": "Added to the grimoire: %s",
+  "gui.necromancy.discovered": "Parts: %s / %s",
+  "gui.necromancy.unknown.head": "%s head: not found yet",
+  "gui.necromancy.unknown.torso": "%s torso: not found yet",
+  "gui.necromancy.unknown.arm": "%s arm: not found yet",
+  "gui.necromancy.unknown.leg": "%s legs: not found yet",
+  "message.necromancy.attack": "Attack: %s",
+  "tooltip.necromancy.staff5": "Left click aiming at a mob: order an attack"
 }

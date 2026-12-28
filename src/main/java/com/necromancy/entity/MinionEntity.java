@@ -5,6 +5,7 @@ import com.necromancy.Config;
 import com.necromancy.MinionMode;
 import com.necromancy.MobStats;
 import com.necromancy.ModRegistry;
+import com.necromancy.PartKind;
 import com.necromancy.PartSlot;
 import com.necromancy.menu.MinionMenu;
 import java.util.ArrayList;
@@ -20,6 +21,7 @@ import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -77,6 +79,11 @@ public class MinionEntity extends TamableAnimal {
     private int vexCooldown;
     private int souls;
     private boolean fireproof;
+    // calculados quando as partes mudam, para nao refazer a cada tick
+    private boolean witch, evoker, glider, swimmer, climber, jumper;
+    @Nullable private String headAbility;
+    @Nullable private SoundEvent ambientSound, hurtSound, deathSound;
+    @Nullable private LivingEntity orderedTarget;
     private BlockPos guardPos = BlockPos.ZERO;
     private ItemStack saddle = ItemStack.EMPTY;
 
@@ -155,10 +162,8 @@ public class MinionEntity extends TamableAnimal {
 
     public static List<MinionEntity> ownedIn(ServerLevel level, Player player) {
         List<MinionEntity> result = new ArrayList<>();
-        for (Entity entity : level.getAllEntities()) {
-            if (entity instanceof MinionEntity minion && minion.isAlive()
-                    && player.getUUID().equals(minion.getOwnerUUID())) result.add(minion);
-        }
+        result.addAll(level.getEntities(ModRegistry.MINION.get(),
+                minion -> minion.isAlive() && player.getUUID().equals(minion.getOwnerUUID())));
         return result;
     }
 
@@ -183,6 +188,7 @@ public class MinionEntity extends TamableAnimal {
         } else {
             restrictTo(BlockPos.ZERO, -1);
         }
+        orderedTarget = null;
         jumping = false;
         getNavigation().stop();
         setTarget(null);
@@ -393,11 +399,12 @@ public class MinionEntity extends TamableAnimal {
         updateSwingTime();
         super.aiStep();
 
-        if (Abilities.glider(getPart(PartSlot.LEGS)) && !onGround() && getDeltaMovement().y < 0) {
+        if (glider && !onGround() && getDeltaMovement().y < 0) {
             setDeltaMovement(getDeltaMovement().multiply(1.0, 0.6, 1.0));
         }
         if (level().isClientSide) return;
-        if (Abilities.swimmer(getPart(PartSlot.TORSO))) setAirSupply(getMaxAirSupply());
+        checkOrder();
+        if (swimmer) setAirSupply(getMaxAirSupply());
 
         if (abilityCooldown > 0) abilityCooldown--;
         if (leapCooldown > 0) leapCooldown--;
@@ -407,9 +414,9 @@ public class MinionEntity extends TamableAnimal {
 
         LivingEntity target = getTarget();
         if (target == null || !target.isAlive() || isOrderedToSit() || isVehicle()) return;
-        if (vexCooldown == 0 && hasPart("minecraft:evoker", PartSlot.RIGHT_ARM, PartSlot.LEFT_ARM)) summonVex(target);
+        if (vexCooldown == 0 && evoker) summonVex(target);
 
-        if (leapCooldown == 0 && onGround() && Abilities.jumper(getPart(PartSlot.LEGS))) leap(target);
+        if (leapCooldown == 0 && onGround() && jumper) leap(target);
         if (abilityCooldown == 0) useHeadAbility(target);
     }
 
@@ -422,7 +429,7 @@ public class MinionEntity extends TamableAnimal {
 
     /** Partes de bruxa: pocao de cura no dono quando ele toma dano. So cura o dono. */
     private void healOwner() {
-        if (potionCooldown > 0 || !hasPart("minecraft:witch", PartSlot.values())) return;
+        if (!witch || potionCooldown > 0) return;
         LivingEntity owner = getOwner();
         if (owner == null || owner.hurtTime <= 0 || owner.getHealth() >= owner.getMaxHealth()) return;
         if (distanceToSqr(owner) > 256 || !hasLineOfSight(owner)) return;
@@ -476,8 +483,7 @@ public class MinionEntity extends TamableAnimal {
     }
 
     private void useHeadAbility(LivingEntity target) {
-        String head = getPart(PartSlot.HEAD);
-        String ability = Abilities.of(com.necromancy.PartKind.HEAD, head);
+        String ability = headAbility;
         if (ability == null) return;
         double distance = distanceTo(target);
 
@@ -573,12 +579,12 @@ public class MinionEntity extends TamableAnimal {
 
     @Override
     protected float getJumpPower() {
-        return super.getJumpPower() + (Abilities.jumper(getPart(PartSlot.LEGS)) ? 0.22F : 0);
+        return super.getJumpPower() + (jumper ? 0.22F : 0);
     }
 
     @Override
     public boolean onClimbable() {
-        return (Abilities.climber(getPart(PartSlot.LEGS)) && horizontalCollision) || super.onClimbable();
+        return (climber && horizontalCollision) || super.onClimbable();
     }
 
     @Override
@@ -596,9 +602,66 @@ public class MinionEntity extends TamableAnimal {
     @Override
     public void onSyncedDataUpdated(EntityDataAccessor<?> key) {
         super.onSyncedDataUpdated(key);
-        if (PARTS[PartSlot.TORSO.ordinal()].equals(key)) {
-            fireproof = MobStats.type(getPart(PartSlot.TORSO)).fireImmune();
+        for (EntityDataAccessor<String> part : PARTS) {
+            if (part.equals(key)) {
+                refreshTraits();
+                return;
+            }
         }
+    }
+
+    private void refreshTraits() {
+        String head = getPart(PartSlot.HEAD);
+        String torso = getPart(PartSlot.TORSO);
+        String legs = getPart(PartSlot.LEGS);
+        fireproof = MobStats.type(torso).fireImmune();
+        witch = hasPart("minecraft:witch", PartSlot.values());
+        evoker = hasPart("minecraft:evoker", PartSlot.RIGHT_ARM, PartSlot.LEFT_ARM);
+        glider = Abilities.glider(legs);
+        swimmer = Abilities.swimmer(torso);
+        climber = Abilities.climber(legs);
+        jumper = Abilities.jumper(legs);
+        headAbility = Abilities.of(PartKind.HEAD, head);
+        ambientSound = HeadSounds.ambient(head);
+        hurtSound = HeadSounds.find(head, "hurt");
+        deathSound = HeadSounds.find(head, "death");
+    }
+
+    // ---------------- sons da cabeca ----------------
+
+    @Nullable
+    @Override
+    protected SoundEvent getAmbientSound() {
+        return ambientSound;
+    }
+
+    @Override
+    protected SoundEvent getHurtSound(DamageSource source) {
+        return hurtSound != null ? hurtSound : super.getHurtSound(source);
+    }
+
+    @Override
+    protected SoundEvent getDeathSound() {
+        return deathSound != null ? deathSound : super.getDeathSound();
+    }
+
+    // ---------------- ordem de ataque ----------------
+
+    /** Ordem do cajado. Devolve false se este lacaio nao pode atacar o alvo. */
+    public boolean orderAttack(LivingEntity target, Player owner) {
+        if (!wantsToAttack(target, owner) || !canAttack(target)) return false;
+        if (getMode() == MinionMode.STAY) setMode(MinionMode.GUARD);
+        // em Proteger, a area limita a perseguicao: liberar ate o alvo morrer
+        restrictTo(BlockPos.ZERO, -1);
+        orderedTarget = target;
+        setTarget(target);
+        return true;
+    }
+
+    private void checkOrder() {
+        if (orderedTarget == null || (orderedTarget.isAlive() && getTarget() == orderedTarget)) return;
+        orderedTarget = null;
+        if (getMode() == MinionMode.GUARD) restrictTo(guardPos, GUARD_RADIUS);
     }
 
     /** Parado e apanhando: passa a proteger o lugar. */

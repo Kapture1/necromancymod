@@ -61,5 +61,15 @@
   "ability.necromancy.mount": "Montaria (precisa de sela)",
   "entity.necromancy.minion_vex": "Vex Aliado",
   "ability.necromancy.healing": "Joga poção de cura em você quando toma dano",
-  "ability.necromancy.vex": "Chama vex aliados em combate"
+  "ability.necromancy.vex": "Chama vex aliados em combate",
+  "item.necromancy.grimoire": "Grimório",
+  "tooltip.necromancy.grimoire": "Registra as partes que você já encontrou",
+  "message.necromancy.discovered": "Registrado no grimório: %s",
+  "gui.necromancy.discovered": "Partes: %s / %s",
+  "gui.necromancy.unknown.head": "Cabeça de %s: ainda não encontrada",
+  "gui.necromancy.unknown.torso": "Torso de %s: ainda não encontrado",
+  "gui.necromancy.unknown.arm": "Braço de %s: ainda não encontrado",
+  "gui.necromancy.unknown.leg": "Pernas de %s: ainda não encontradas",
+  "message.necromancy.attack": "Atacar: %s",
+  "tooltip.necromancy.staff5": "Botão esquerdo mirando em um mob: mandar atacar"
 }

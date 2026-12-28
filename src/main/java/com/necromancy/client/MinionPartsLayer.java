@@ -21,9 +21,12 @@ import org.joml.Vector3f;
  */
 public class MinionPartsLayer extends RenderLayer<MinionEntity, MinionRenderer.EmptyModel> {
     /** Modelos que sabem dobrar as pernas para sentar. */
-    private static final Set<String> HUMAN_LEGS = Set.of("zombie", "husk", "drowned", "zombie_villager", "giant",
-            "skeleton", "stray", "wither_skeleton", "enderman", "piglin", "piglin_brute", "zombified_piglin",
-            "pillager", "vindicator", "evoker", "illusioner");
+    private static final Set<String> HUMAN_LEGS = Set.of("minecraft:zombie", "minecraft:husk", "minecraft:drowned", "minecraft:zombie_villager",
+            "minecraft:giant", "minecraft:skeleton", "minecraft:stray", "minecraft:wither_skeleton",
+            "minecraft:enderman", "minecraft:piglin", "minecraft:piglin_brute", "minecraft:zombified_piglin",
+            "minecraft:pillager", "minecraft:vindicator", "minecraft:evoker", "minecraft:illusioner");
+
+    private static final PartSlot[] ARMS = {PartSlot.RIGHT_ARM, PartSlot.LEFT_ARM};
 
     public MinionPartsLayer(RenderLayerParent<MinionEntity, MinionRenderer.EmptyModel> parent) {
         super(parent);
@@ -47,7 +50,7 @@ public class MinionPartsLayer extends RenderLayer<MinionEntity, MinionRenderer.E
         boolean sitting = entity.isInSittingPose();
         float attack = entity.getAttackAnim(partialTick);
         int overlay = LivingEntityRenderer.getOverlayCoords(entity, 0);
-        boolean humanLegs = HUMAN_LEGS.contains(legsMob.replace("minecraft:", ""));
+        boolean humanLegs = HUMAN_LEGS.contains(legsMob);
         float legHeight = Math.max(0, 24 - legsRig.hip().y);
         float drop = sitting ? legHeight * (humanLegs ? 0.85F : 0.5F) : 0;
 
@@ -77,7 +80,7 @@ public class MinionPartsLayer extends RenderLayer<MinionEntity, MinionRenderer.E
             draw(head, move, pose, buffers, light, overlay);
         }
 
-        for (PartSlot slot : new PartSlot[]{PartSlot.RIGHT_ARM, PartSlot.LEFT_ARM}) {
+        for (PartSlot slot : ARMS) {
             String mob = entity.getPart(slot);
             PartLibrary.Piece arm = PartLibrary.get(mob, slot);
             if (arm == null) continue;

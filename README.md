@@ -1,6 +1,6 @@
 # Necromancy (Minecraft 1.20.1, Forge 47.4.0)
 
-Versao 0.4.2. Os icones das partes mostram a propria parte do mob em 3D.
+Versao 0.5.0. Os icones das partes mostram a propria parte do mob em 3D.
 
 ## Gerar o .jar
 
@@ -27,6 +27,9 @@ Se der erro, copie a mensagem (a primeira linha com `error:`) e mande de volta.
 - Lacaio: mao vazia alterna Seguir/Parado (ou monta, se tiver sela); Shift + mao vazia abre a tela; carne podre cura.
 - Item na mao do jogador: entrega arma, armadura ou sela. A armadura protege mas ainda nao aparece.
 - Cajado (caveira ou Cabeca de Esqueleto + 2 gravetos, na vertical): chama os lacaios e muda modos.
+- Cajado, botao esquerdo mirando em um mob (ate 32 blocos): os lacaios atacam.
+- Grimorio (livro e osso): registra cada parte que voce ja teve, com atributos e habilidade.
+- A cabeca define o som do lacaio.
 - Qualquer parte de bruxa: cura o dono quando ele toma dano. Braco de evoker: chama 2 vex aliados.
 - Lacaio morto: 10% de chance de soltar uma das partes usadas.
 - Foice de Almas (3 ferros e 2 gravetos, formato de picareta torta): matar pode soltar almas (25%).

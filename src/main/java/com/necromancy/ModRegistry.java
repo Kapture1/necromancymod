@@ -8,6 +8,7 @@ import net.minecraft.world.entity.monster.Vex;
 import com.necromancy.item.BodyPartItem;
 import com.necromancy.menu.AltarMenu;
 import com.necromancy.menu.MinionMenu;
+import com.necromancy.item.GrimoireItem;
 import com.necromancy.item.HintItem;
 import com.necromancy.item.ScytheItem;
 import com.necromancy.item.StaffItem;
@@ -58,6 +59,7 @@ public final class ModRegistry {
 
     public static final RegistryObject<Item> STAFF = ITEMS.register("necro_staff", StaffItem::new);
     public static final RegistryObject<Item> SCYTHE = ITEMS.register("soul_scythe", ScytheItem::new);
+    public static final RegistryObject<Item> GRIMOIRE = ITEMS.register("grimoire", GrimoireItem::new);
     public static final RegistryObject<Item> SOUL =
             ITEMS.register("soul", () -> new HintItem("tooltip.necromancy.soul", new Item.Properties()));
 
@@ -94,6 +96,7 @@ public final class ModRegistry {
                 output.accept(STAFF.get());
                 output.accept(SCYTHE.get());
                 output.accept(SOUL.get());
+                output.accept(GRIMOIRE.get());
                 Anatomy.all().forEach((mob, kinds) -> {
                     for (PartKind kind : kinds) output.accept(PARTS.get(kind).get().of(MobStats.type(mob)));
                 });

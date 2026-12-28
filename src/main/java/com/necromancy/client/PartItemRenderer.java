@@ -37,9 +37,23 @@ public class PartItemRenderer extends BlockEntityWithoutLevelRenderer {
         if (slot == PartSlot.LEGS) piece.animate(0, 0, 0, 0, 0, 0, false);
         else piece.rest();
 
+        if (piece.icon == null) piece.icon = frame(piece, item.kind());
+        PartLibrary.IconView icon = piece.icon;
+
+        pose.pushPose();
+        pose.translate(0.5F, 0.5F, 0.5F);
+        pose.mulPose(icon.rotation());
+        // modelos de mob tem Y para baixo e a frente em -Z
+        pose.scale(icon.scale(), -icon.scale(), -icon.scale());
+        pose.translate(-icon.center().x, -icon.center().y, -icon.center().z);
+        piece.render(pose, buffers, light, overlay);
+        pose.popPose();
+    }
+
+    private static PartLibrary.IconView frame(PartLibrary.Piece piece, PartKind kind) {
         // visao de 3/4; bracos na diagonal para aproveitar o slot
         Quaternionf view = Axis.XP.rotationDegrees(20).mul(Axis.YP.rotationDegrees(30));
-        if (item.kind() == PartKind.ARM) {
+        if (kind == PartKind.ARM) {
             view = Axis.ZP.rotationDegrees(-40).mul(view);
         }
 
@@ -59,13 +73,6 @@ public class PartItemRenderer extends BlockEntityWithoutLevelRenderer {
         float scale = 0.9F / Math.max(0.01F, Math.max(width, height));
         Vector3f center = new Vector3f(piece.max()).add(piece.min()).mul(0.5F / 16F);
 
-        pose.pushPose();
-        pose.translate(0.5F, 0.5F, 0.5F);
-        pose.mulPose(view);
-        // modelos de mob tem Y para baixo e a frente em -Z
-        pose.scale(scale, -scale, -scale);
-        pose.translate(-center.x, -center.y, -center.z);
-        piece.render(pose, buffers, light, overlay);
-        pose.popPose();
+        return new PartLibrary.IconView(view, scale, center);
     }
 }

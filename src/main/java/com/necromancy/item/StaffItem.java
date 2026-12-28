@@ -1,6 +1,7 @@
 package com.necromancy.item;
 
 import com.necromancy.MinionMode;
+import com.necromancy.ModRegistry;
 import com.necromancy.entity.MinionEntity;
 import java.util.List;
 import javax.annotation.Nullable;
@@ -13,6 +14,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
@@ -63,13 +65,32 @@ public class StaffItem extends Item {
         return InteractionResult.sidedSuccess(player.level().isClientSide);
     }
 
+    /** Botao esquerdo mirando em um ser vivo: todos os lacaios por perto atacam. */
+    public static void order(ServerPlayer player, @Nullable Entity entity) {
+        if (!player.getMainHandItem().is(ModRegistry.STAFF.get())) return;
+        if (!(entity instanceof LivingEntity target) || !target.isAlive() || target == player) return;
+        if (player.distanceToSqr(target) > 40 * 40 || !player.hasLineOfSight(target)) return;
+
+        int attacking = 0;
+        for (MinionEntity minion : MinionEntity.ownedIn(player.serverLevel(), player)) {
+            if (minion.distanceToSqr(target) < 48 * 48 && minion.orderAttack(target, player)) attacking++;
+        }
+        if (attacking == 0) {
+            say(player, Component.translatable("message.necromancy.none"));
+            return;
+        }
+        say(player, Component.translatable("message.necromancy.attack", target.getDisplayName()));
+        player.serverLevel().playSound(null, player.blockPosition(), SoundEvents.EVOKER_PREPARE_ATTACK,
+                SoundSource.PLAYERS, 0.8F, 1.2F);
+    }
+
     private static void say(Player player, Component message) {
         player.displayClientMessage(message, true);
     }
 
     @Override
     public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> lines, TooltipFlag flag) {
-        for (int i = 1; i <= 4; i++) {
+        for (int i = 1; i <= 5; i++) {
             lines.add(Component.translatable("tooltip.necromancy.staff" + i).withStyle(ChatFormatting.GRAY));
         }
     }

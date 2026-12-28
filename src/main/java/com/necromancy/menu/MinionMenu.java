@@ -1,9 +1,11 @@
 package com.necromancy.menu;
 
+import com.mojang.datafixers.util.Pair;
 import com.necromancy.MinionMode;
 import com.necromancy.ModRegistry;
 import com.necromancy.entity.MinionEntity;
 import javax.annotation.Nullable;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.Container;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -12,6 +14,7 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerData;
+import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.inventory.SimpleContainerData;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
@@ -22,6 +25,11 @@ public class MinionMenu extends AbstractContainerMenu {
     private static final EquipmentSlot[] EQUIPMENT = {
             EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET, EquipmentSlot.MAINHAND, null};
     public static final int[][] SLOTS = {{8, 18}, {8, 36}, {8, 54}, {8, 72}, {28, 54}, {28, 72}};
+    private static final ResourceLocation[] ICONS = {
+            InventoryMenu.EMPTY_ARMOR_SLOT_HELMET, InventoryMenu.EMPTY_ARMOR_SLOT_CHESTPLATE,
+            InventoryMenu.EMPTY_ARMOR_SLOT_LEGGINGS, InventoryMenu.EMPTY_ARMOR_SLOT_BOOTS,
+            new ResourceLocation("item/empty_slot_sword"),
+            new ResourceLocation("necromancy", "item/empty_slot_saddle")};
     /** vida, vida max, dano, armadura, dureza, velocidade, modo, almas. */
     private static final int DATA_SIZE = 8;
 
@@ -37,6 +45,7 @@ public class MinionMenu extends AbstractContainerMenu {
 
         for (int i = 0; i < EQUIPMENT.length; i++) {
             final EquipmentSlot equipment = EQUIPMENT[i];
+            final ResourceLocation icon = ICONS[i];
             addSlot(new Slot(gear, i, SLOTS[i][0], SLOTS[i][1]) {
                 @Override
                 public boolean mayPlace(ItemStack stack) {
@@ -44,6 +53,12 @@ public class MinionMenu extends AbstractContainerMenu {
                     if (equipment == null) return stack.is(Items.SADDLE) && minion.canWearSaddle();
                     if (equipment == EquipmentSlot.MAINHAND) return minion.hasRightArm();
                     return stack.canEquip(equipment, minion);
+                }
+
+                /** Silhueta mostrada com o slot vazio. */
+                @Override
+                public Pair<ResourceLocation, ResourceLocation> getNoItemIcon() {
+                    return Pair.of(InventoryMenu.BLOCK_ATLAS, icon);
                 }
 
                 @Override
